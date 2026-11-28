@@ -1,0 +1,15 @@
+{
+  "name": "ratas",
+  "version": "0.1.0",
+  "description": "Bicycle drivetrain calculator: gear charts, shift sequences and speed bands",
+  "type": "module",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.3.0",
+    "typescript": "^5.9.0"
+  }
+}
