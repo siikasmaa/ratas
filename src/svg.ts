@@ -218,3 +218,58 @@ export function drivetrainSvg(d: Drivetrain, opts: DrawOptions): string {
 }
 
 const gearLabel = (g: Gear): string => `${g.ring}×${g.cog}`;
+
+/** The speed bands of {@link shiftSequence} as a static SVG chart. */
+export function bandSvg(d: Drivetrain, opts: { wheel: Wheel; cadence: number; band: [number, number] }): string {
+  const [slow, fast] = opts.band;
+  const steps = shiftSequence(d, opts.wheel).steps;
+  const top = speedAt(steps.at(-1)!.gear, fast);
+  const tick = top > 45 ? 10 : 5;
+  const min = Math.floor(speedAt(steps[0]!.gear, slow) / tick) * tick;
+  const max = Math.ceil(top / tick) * tick;
+
+  const W = 760;
+  const row = 22;
+  const left = 96;
+  const right = 40;
+  const topY = 76;
+  const bottom = topY + steps.length * row;
+  const H = bottom + 58;
+  const x = (kmh: number) => left + ((kmh - min) / (max - min)) * (W - left - right);
+
+  const out = [
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" font-family="${FONT}">`,
+    `<title>${describe(d)}: speed at ${slow} to ${fast} rpm</title>`,
+    `<rect width="${W}" height="${H}" rx="14" fill="${PANEL}"/>`,
+    `<text x="28" y="44" fill="${INK}" font-size="20" font-weight="700">${describe(d)}</text>`,
+    `<text x="${W - 28}" y="44" fill="${MUTED}" font-size="13" text-anchor="end">${opts.wheel.label} · ${slow} to ${fast} rpm</text>`,
+  ];
+
+  for (let v = min; v <= max; v += tick) {
+    out.push(
+      `<line x1="${n(x(v))}" y1="${topY - 6}" x2="${n(x(v))}" y2="${bottom + 4}" stroke="#21262d" stroke-width="1"/>`,
+      `<text x="${n(x(v))}" y="${bottom + 22}" fill="${MUTED}" font-size="12" text-anchor="middle">${v}</text>`,
+    );
+  }
+  out.push(`<text x="${W - right}" y="${bottom + 42}" fill="${MUTED}" font-size="12" text-anchor="end">km/h</text>`);
+
+  steps.forEach((s, i) => {
+    const color = hex(heat(steps.length > 1 ? i / (steps.length - 1) : 0.5));
+    const cy = topY + i * row + row / 2;
+    const lo = x(speedAt(s.gear, slow));
+    const hi = x(speedAt(s.gear, fast));
+    out.push(
+      `<text x="${left - 14}" y="${n(cy + 4)}" fill="${s.frontShift ? INK : MUTED}" font-size="12" text-anchor="end">` +
+        `${s.frontShift ? "▲ " : ""}${gearLabel(s.gear)}</text>`,
+      `<rect x="${n(lo)}" y="${n(cy - 7)}" width="${n(hi - lo)}" height="14" rx="7" fill="${color}"/>`,
+      // The dot marks the speed at the target cadence.
+      `<circle cx="${n(x(speedAt(s.gear, opts.cadence)))}" cy="${n(cy)}" r="2.6" fill="${PANEL}"/>`,
+    );
+  });
+
+  if (steps.some((s) => s.frontShift)) {
+    out.push(`<text x="28" y="${bottom + 42}" fill="${MUTED}" font-size="12">▲ front shift · dot: ${opts.cadence} rpm</text>`);
+  }
+  out.push(`</svg>`);
+  return out.join("\n");
+}

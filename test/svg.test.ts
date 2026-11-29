@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { parseDrivetrain } from "../src/drivetrain.ts";
-import { chainPath, drivetrainSvg, pitchRadius, sprocketPath } from "../src/svg.ts";
+import { bandSvg, chainPath, drivetrainSvg, pitchRadius, sprocketPath } from "../src/svg.ts";
 import { parseWheel } from "../src/wheel.ts";
 
 const wheel = parseWheel("700x28");
@@ -49,4 +49,14 @@ test("a single gear is drawn without the tour", () => {
   expect(count(svg, "stroke-dashoffset")).toBe(1);
   expect(svg).not.toContain('attributeName="opacity"');
   expect(() => drivetrainSvg(compact, { wheel, cadence: 90, gear: { ring: 50, cog: 18 } })).toThrow(/not a gear/);
+});
+
+test("band chart has one bar per gear, moving right", () => {
+  const svg = bandSvg(compact, { wheel, cadence: 90, band: [80, 100] });
+  const bars = [...svg.matchAll(/<rect x="([\d.]+)" y="[\d.]+" width="([\d.]+)" height="14"/g)];
+  expect(bars).toHaveLength(16);
+  const starts = bars.map((m) => Number(m[1]));
+  expect(starts).toEqual([...starts].sort((a, b) => a - b));
+  expect(bars.every((m) => Number(m[2]) > 0)).toBe(true);
+  expect(svg).toContain("▲ 50×19");
 });
