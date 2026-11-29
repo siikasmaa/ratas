@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 486" width="760" height="486" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">
+<title>50/34 × 11-34 (12s): speed at 80 to 100 rpm</title>
+<rect width="760" height="486" rx="14" fill="#0d1117"/>
+<text x="28" y="44" fill="#e6edf3" font-size="20" font-weight="700">50/34 × 11-34 (12s)</text>
+<text x="732" y="44" fill="#8b949e" font-size="13" text-anchor="end">28-622 · 80 to 100 rpm</text>
+<line x1="96" y1="70" x2="96" y2="432" stroke="#21262d" stroke-width="1"/>
+<text x="96" y="450" fill="#8b949e" font-size="12" text-anchor="middle">10</text>
+<line x1="220.8" y1="70" x2="220.8" y2="432" stroke="#21262d" stroke-width="1"/>
+<text x="220.8" y="450" fill="#8b949e" font-size="12" text-anchor="middle">20</text>
+<line x1="345.6" y1="70" x2="345.6" y2="432" stroke="#21262d" stroke-width="1"/>
+<text x="345.6" y="450" fill="#8b949e" font-size="12" text-anchor="middle">30</text>
+<line x1="470.4" y1="70" x2="470.4" y2="432" stroke="#21262d" stroke-width="1"/>
+<text x="470.4" y="450" fill="#8b949e" font-size="12" text-anchor="middle">40</text>
+<line x1="595.2" y1="70" x2="595.2" y2="432" stroke="#21262d" stroke-width="1"/>
+<text x="595.2" y="450" fill="#8b949e" font-size="12" text-anchor="middle">50</text>
+<line x1="720" y1="70" x2="720" y2="432" stroke="#21262d" stroke-width="1"/>
+<text x="720" y="450" fill="#8b949e" font-size="12" text-anchor="middle">60</text>
+<text x="720" y="470" fill="#8b949e" font-size="12" text-anchor="end">km/h</text>
+<text x="82" y="91" fill="#8b949e" font-size="12" text-anchor="end">34×34</text>
+<rect x="98.8" y="80" width="31.9" height="14" rx="7" fill="#4f8cff"/>
+<circle cx="114.74" cy="87" r="2.6" fill="#0d1117"/>
+<text x="82" y="113" fill="#8b949e" font-size="12" text-anchor="end">34×30</text>
+<rect x="115.81" y="102" width="36.15" height="14" rx="7" fill="#499bed"/>
+<circle cx="133.88" cy="109" r="2.6" fill="#0d1117"/>
+<text x="82" y="135" fill="#8b949e" font-size="12" text-anchor="end">34×27</text>
+<rect x="131.88" y="124" width="40.17" height="14" rx="7" fill="#42aada"/>
+<circle cx="151.96" cy="131" r="2.6" fill="#0d1117"/>
+<text x="82" y="157" fill="#8b949e" font-size="12" text-anchor="end">34×24</text>
+<rect x="151.96" y="146" width="45.19" height="14" rx="7" fill="#3cb8c8"/>
+<circle cx="174.56" cy="153" r="2.6" fill="#0d1117"/>
+<text x="82" y="179" fill="#8b949e" font-size="12" text-anchor="end">34×21</text>
+<rect x="177.78" y="168" width="51.65" height="14" rx="7" fill="#35c7b5"/>
+<circle cx="203.61" cy="175" r="2.6" fill="#0d1117"/>
+<text x="82" y="201" fill="#8b949e" font-size="12" text-anchor="end">34×19</text>
+<rect x="199.53" y="190" width="57.08" height="14" rx="7" fill="#2fd6a3"/>
+<circle cx="228.07" cy="197" r="2.6" fill="#0d1117"/>
+<text x="82" y="223" fill="#8b949e" font-size="12" text-anchor="end">34×17</text>
+<rect x="226.39" y="212" width="63.8" height="14" rx="7" fill="#59d58f"/>
+<circle cx="258.29" cy="219" r="2.6" fill="#0d1117"/>
+<text x="82" y="245" fill="#8b949e" font-size="12" text-anchor="end">34×15</text>
+<rect x="260.42" y="234" width="72.3" height="14" rx="7" fill="#82d47b"/>
+<circle cx="296.57" cy="241" r="2.6" fill="#0d1117"/>
+<text x="82" y="267" fill="#8b949e" font-size="12" text-anchor="end">34×14</text>
+<rect x="281.07" y="256" width="77.47" height="14" rx="7" fill="#acd467"/>
+<circle cx="319.81" cy="263" r="2.6" fill="#0d1117"/>
+<text x="82" y="289" fill="#e6edf3" font-size="12" text-anchor="end">▲ 50×19</text>
+<rect x="306.98" y="278" width="83.94" height="14" rx="7" fill="#d5d353"/>
+<circle cx="348.95" cy="285" r="2.6" fill="#0d1117"/>
+<text x="82" y="311" fill="#8b949e" font-size="12" text-anchor="end">50×17</text>
+<rect x="346.48" y="300" width="93.82" height="14" rx="7" fill="#ffd23f"/>
+<circle cx="393.39" cy="307" r="2.6" fill="#0d1117"/>
+<text x="82" y="333" fill="#8b949e" font-size="12" text-anchor="end">50×15</text>
+<rect x="396.52" y="322" width="106.33" height="14" rx="7" fill="#ffba45"/>
+<circle cx="449.68" cy="329" r="2.6" fill="#0d1117"/>
+<text x="82" y="355" fill="#8b949e" font-size="12" text-anchor="end">50×14</text>
+<rect x="426.9" y="344" width="113.92" height="14" rx="7" fill="#ffa24c"/>
+<circle cx="483.86" cy="351" r="2.6" fill="#0d1117"/>
+<text x="82" y="377" fill="#8b949e" font-size="12" text-anchor="end">50×13</text>
+<rect x="461.95" y="366" width="122.69" height="14" rx="7" fill="#ff8a52"/>
+<circle cx="523.3" cy="373" r="2.6" fill="#0d1117"/>
+<text x="82" y="399" fill="#8b949e" font-size="12" text-anchor="end">50×12</text>
+<rect x="502.85" y="388" width="132.91" height="14" rx="7" fill="#ff7259"/>
+<circle cx="569.3" cy="395" r="2.6" fill="#0d1117"/>
+<text x="82" y="421" fill="#8b949e" font-size="12" text-anchor="end">50×11</text>
+<rect x="551.18" y="410" width="144.99" height="14" rx="7" fill="#ff5a5f"/>
+<circle cx="623.68" cy="417" r="2.6" fill="#0d1117"/>
+<text x="28" y="470" fill="#8b949e" font-size="12">▲ front shift · dot: 90 rpm</text>
+</svg>
