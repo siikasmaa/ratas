@@ -1,0 +1,313 @@
+import { applyRule, changedBytes, decodeDfly, frameKey, learnRules, type Rule, type Sample, SBI_NAMES, type Snapshot, toHex } from "../src/di2.ts";
+import { type Drivetrain, parseDrivetrain } from "../src/drivetrain.ts";
+import { type Gear, gearGrid, speedAt } from "../src/gears.ts";
+import { shiftSequence } from "../src/shift.ts";
+import { bandSvg, drivetrainSvg } from "../src/svg.ts";
+import { parseWheel, type Wheel } from "../src/wheel.ts";
+import { bluetoothAvailable, connect } from "./link.ts";
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const escape = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+
+// ---- The drivetrain and the selected gear ----
+
+interface Model {
+  drivetrain: Drivetrain;
+  wheel: Wheel;
+  cadence: number;
+  grid: Gear[][];
+  /** The shift sequence as [ring, position] pairs into the grid. */
+  sequence: [number, number][];
+}
+
+let model: Model | null = null;
+/** Ring index (0 is the smallest) and position along the cassette (0 is the largest cog). */
+let current: [number, number] = [0, 0];
+let touring = false;
+
+const fields = ["rings", "cassette", "tyre", "cadence"] as const;
+
+function readSetup(): void {
+  const value = (id: string) => $<HTMLInputElement>(id).value;
+  const error = $("error");
+  try {
+    const drivetrain = parseDrivetrain(value("rings"), value("cassette"));
+    const wheel = parseWheel(value("tyre"));
+    const cadence = Number(value("cadence"));
+    if (!(cadence >= 20 && cadence <= 250)) throw new Error("Cadence must be between 20 and 250 rpm");
+    const grid = gearGrid(drivetrain, wheel);
+    const sequence = shiftSequence(drivetrain, wheel).steps.map(
+      (s): [number, number] => [drivetrain.rings.indexOf(s.gear.ring), grid[0]!.findIndex((g) => g.cog === s.gear.cog)],
+    );
+    model = { drivetrain, wheel, cadence, grid, sequence };
+    current = [Math.min(current[0], grid.length - 1), Math.min(current[1], grid[0]!.length - 1)];
+    error.hidden = true;
+    const query = new URLSearchParams(fields.map((f) => [f, value(f)]));
+    history.replaceState(null, "", `?${query}`);
+    render();
+  } catch (e) {
+    error.textContent = (e as Error).message;
+    error.hidden = false;
+  }
+}
+
+function render(): void {
+  if (!model) return;
+  const { drivetrain, wheel, cadence, grid, sequence } = model;
+  const gear = grid[current[0]]![current[1]]!;
+
+  $("drawing").innerHTML = drivetrainSvg(drivetrain, {
+    wheel,
+    cadence,
+    gear: touring ? undefined : { ring: gear.ring, cog: gear.cog },
+  });
+  $("bands").innerHTML = bandSvg(drivetrain, { wheel, cadence, band: [Math.max(20, cadence - 10), cadence + 10] });
+
+  const inSequence = new Set(sequence.map(([r, c]) => `${r},${c}`));
+  let html = `<table><tr><th>cog</th>${drivetrain.rings.map((r) => `<th>${r}</th>`).join("")}</tr>`;
+  for (let c = 0; c < grid[0]!.length; c++) {
+    html += `<tr><th>${grid[0]![c]!.cog}</th>`;
+    for (let r = 0; r < grid.length; r++) {
+      const g = grid[r]![c]!;
+      const classes = [
+        inSequence.has(`${r},${c}`) ? "sequence" : "",
+        g.crossChained ? "crossed" : "",
+        !touring && r === current[0] && c === current[1] ? "current" : "",
+      ].join(" ");
+      html += `<td><button type="button" class="${classes}" data-ring="${r}" data-cog="${c}" title="${g.ring}×${g.cog}, ratio ${g.ratio.toFixed(2)}">${speedAt(g, cadence).toFixed(1)}</button></td>`;
+    }
+    html += "</tr>";
+  }
+  $("grid").innerHTML = `${html}</table>`;
+  $("front").hidden = grid.length < 2;
+  $("tour").setAttribute("aria-pressed", String(touring));
+}
+
+function select(ring: number, cog: number): void {
+  if (!model) return;
+  const rings = model.grid.length;
+  const cogs = model.grid[0]!.length;
+  current = [Math.min(rings - 1, Math.max(0, ring)), Math.min(cogs - 1, Math.max(0, cog))];
+  touring = false;
+  render();
+}
+
+/** Moves along the shift sequence. From a gear outside it, joins at the nearest ratio. */
+function step(direction: 1 | -1): void {
+  if (!model) return;
+  const { sequence, grid } = model;
+  let at = sequence.findIndex(([r, c]) => r === current[0] && c === current[1]);
+  if (at < 0) {
+    const ratio = grid[current[0]]![current[1]]!.ratio;
+    const distance = ([r, c]: [number, number]) => Math.abs(Math.log(grid[r]![c]!.ratio / ratio));
+    at = sequence.reduce((best, s, i) => (distance(s) < distance(sequence[best]!) ? i : best), 0);
+  } else {
+    at = Math.min(sequence.length - 1, Math.max(0, at + direction));
+  }
+  select(...sequence[at]!);
+}
+
+function shiftFront(direction: 1 | -1 | 0): void {
+  if (!model || model.grid.length < 2) return;
+  const rings = model.grid.length;
+  // The button cycles through the rings. The arrow keys stop at the ends.
+  select(direction === 0 ? (current[0] + 1) % rings : current[0] + direction, current[1]);
+}
+
+// ---- Di2 ----
+
+const snapshot: Snapshot = {};
+const lastChange: Record<string, boolean[]> = {};
+const seen: Record<string, number> = {};
+const capture: string[] = [];
+let samples: { ring: number; cog: number; frames: Snapshot }[] = [];
+let rules: { rear: Rule | null; front: Rule | null } = { rear: null, front: null };
+let candidates = { rear: 0, front: 0 };
+let disconnect: (() => void) | null = null;
+const facts = new Map<string, string>();
+const RULES_KEY = "ratas.di2.rules";
+
+function onFrame(source: string, bytes: number[]): void {
+  const key = frameKey(source, bytes);
+  lastChange[key] = changedBytes(snapshot[key], bytes);
+  snapshot[key] = bytes;
+  seen[key] = (seen[key] ?? 0) + 1;
+  capture.push(`${new Date().toISOString()} ${source} ${toHex(bytes)}`);
+  if (capture.length > 5000) capture.shift();
+
+  if (source === "2ac2") {
+    const dfly = decodeDfly(bytes);
+    if (dfly) {
+      $("channels").hidden = false;
+      $("channels").innerHTML = dfly.channels
+        .map((state, i) => `<span class="channel ${state === "idle" || state === "released" ? "" : "on"}">D-Fly ${i + 1}: ${state}</span>`)
+        .join("");
+    }
+  }
+  followBike();
+  renderFrames();
+}
+
+/** Moves the drawing to the gear the bike reports, once the rules are known. */
+function followBike(): void {
+  if (!model) return;
+  const cog = rules.rear ? applyRule(rules.rear, snapshot) : null;
+  const ring = rules.front ? applyRule(rules.front, snapshot) : null;
+  const next: [number, number] = [ring ?? current[0], cog ?? current[1]];
+  const valid = next[0] >= 0 && next[0] < model.grid.length && next[1] >= 0 && next[1] < model.grid[0]!.length;
+  if (valid && (next[0] !== current[0] || next[1] !== current[1] || touring) && (cog !== null || ring !== null)) {
+    select(...next);
+  }
+}
+
+function renderFrames(): void {
+  const rows = Object.keys(snapshot)
+    .sort()
+    .map((key) => {
+      const source = key.split("/")[0]!;
+      const bytes = snapshot[key]!;
+      const cells = bytes
+        .map((b, i) => `<span class="byte ${lastChange[key]![i] && seen[key]! > 1 ? "changed" : ""}" title="byte ${i}">${b.toString(16).padStart(2, "0")}</span>`)
+        .join("");
+      return `<tr><td>${source}</td><td>${escape(SBI_NAMES[source] ?? "")}</td><td>${cells}</td><td>×${seen[key]}</td></tr>`;
+    });
+  $("frames").innerHTML = `<table><tr><th>from</th><th></th><th>bytes</th><th>seen</th></tr>${rows.join("")}</table>`;
+  $("count").textContent = `${capture.length} reports captured`;
+}
+
+function learn(): void {
+  const toSamples = (index: (s: (typeof samples)[number]) => number): Sample[] => samples.map((s) => ({ index: index(s), frames: s.frames }));
+  const rear = learnRules(toSamples((s) => s.cog));
+  const front = learnRules(toSamples((s) => s.ring));
+  candidates = { rear: rear.length, front: front.length };
+  rules = { rear: rear[0] ?? rules.rear, front: front[0] ?? rules.front };
+  try {
+    localStorage.setItem(RULES_KEY, JSON.stringify(rules));
+  } catch {
+    // Without storage the rules last until the page is closed.
+  }
+  renderLearned();
+}
+
+function renderLearned(): void {
+  const describe = (name: "rear" | "front") => {
+    const rule = rules[name];
+    if (!rule) return `${name}: not found yet`;
+    const more = candidates[name] > 1 ? `, ${candidates[name] - 1} more possible, record another gear` : "";
+    return `${name}: ${rule.key} byte ${rule.byte}${rule.part === "byte" ? "" : ` (${rule.part} half)`}${more}`;
+  };
+  $("learned").textContent = `${samples.length} recorded · ${describe("rear")} · ${describe("front")}`;
+}
+
+async function toggleConnection(): Promise<void> {
+  if (disconnect) {
+    disconnect();
+    return;
+  }
+  const status = $("status");
+  try {
+    disconnect = await connect(
+      {
+        status(text, connected) {
+          status.textContent = text;
+          if (!connected && text.includes("disconnected")) disconnect = null;
+          $("connect").textContent = disconnect || connected ? "Disconnect" : "Connect Di2";
+          for (const id of ["teach", "traffic"]) $(id).hidden = !connected && capture.length === 0;
+        },
+        fact(name, value) {
+          facts.set(name, value);
+          $("facts").hidden = false;
+          $("facts").innerHTML = [...facts].map(([k, v]) => `<dt>${escape(k)}</dt><dd>${escape(v)}</dd>`).join("");
+        },
+        frame: onFrame,
+        services(text) {
+          $("services").textContent = text;
+          capture.push(...text.split("\n").map((line) => `# ${line}`));
+        },
+      },
+      $<HTMLInputElement>("any").checked,
+    );
+    $("connect").textContent = "Disconnect";
+  } catch (e) {
+    disconnect = null;
+    // Closing the chooser is not an error worth showing.
+    status.textContent = (e as Error).name === "NotFoundError" ? "not connected" : `could not connect: ${(e as Error).message}`;
+    $("connect").textContent = "Connect Di2";
+  }
+}
+
+/** Offers the capture as a text file, for working out the protocol later. */
+function saveCapture(): void {
+  const head = [...facts].map(([k, v]) => `# ${k}: ${v}`);
+  const marks = samples.map((s) => `# sample ring ${s.ring} cog ${s.cog}: ${JSON.stringify(s.frames)}`);
+  const url = URL.createObjectURL(new Blob([[...head, ...capture, ...marks].join("\n") + "\n"], { type: "text/plain" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `di2-capture-${new Date().toISOString().slice(0, 19).replace(/:/g, "")}.txt`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+// ---- Wiring ----
+
+const params = new URLSearchParams(location.search);
+for (const f of fields) {
+  const given = params.get(f);
+  if (given) $<HTMLInputElement>(f).value = given;
+  $(f).addEventListener("input", readSetup);
+}
+$("setup").addEventListener("submit", (e) => e.preventDefault());
+
+$("easier").addEventListener("click", () => step(-1));
+$("harder").addEventListener("click", () => step(1));
+$("front").addEventListener("click", () => shiftFront(0));
+$("tour").addEventListener("click", () => {
+  touring = !touring;
+  render();
+});
+$("grid").addEventListener("click", (e) => {
+  const button = (e.target as HTMLElement).closest("button");
+  if (button) select(Number(button.dataset.ring), Number(button.dataset.cog));
+});
+document.addEventListener("keydown", (e) => {
+  if (e.target instanceof HTMLInputElement || e.metaKey || e.ctrlKey || e.altKey) return;
+  const action = { ArrowLeft: () => step(-1), ArrowRight: () => step(1), ArrowUp: () => shiftFront(1), ArrowDown: () => shiftFront(-1) }[e.key];
+  if (action) {
+    e.preventDefault();
+    action();
+  }
+});
+
+$("connect").addEventListener("click", toggleConnection);
+$("record").addEventListener("click", () => {
+  samples.push({ ring: current[0], cog: current[1], frames: structuredClone(snapshot) });
+  learn();
+});
+$("forget").addEventListener("click", () => {
+  samples = [];
+  rules = { rear: null, front: null };
+  candidates = { rear: 0, front: 0 };
+  try {
+    localStorage.removeItem(RULES_KEY);
+  } catch {
+    // Nothing was stored.
+  }
+  renderLearned();
+});
+$("save").addEventListener("click", saveCapture);
+
+if (!bluetoothAvailable()) {
+  $("unsupported").hidden = false;
+  $<HTMLButtonElement>("connect").disabled = true;
+}
+try {
+  const stored = JSON.parse(localStorage.getItem(RULES_KEY) ?? "null");
+  if (stored) rules = { rear: stored.rear ?? null, front: stored.front ?? null };
+} catch {
+  // Start without remembered rules.
+}
+renderLearned();
+readSetup();
+
+// A hook for trying the page without a bike: feed it reports from the console.
+Object.assign(window, { ratasFrame: onFrame });

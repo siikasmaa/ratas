@@ -6,7 +6,9 @@
   "exports": "./src/index.ts",
   "scripts": {
     "test": "bun test",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "web": "bun web/index.html",
+    "build:web": "bun build web/index.html --outdir dist --minify"
   },
   "devDependencies": {
     "@types/bun": "^1.3.0",

@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ratas: bicycle drivetrain calculator</title>
+    <meta name="description" content="Gear charts, shift sequences and a live drawing of your drivetrain, optionally following a Shimano Di2 over Bluetooth." />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <header>
+      <h1>ratas</h1>
+      <p>Bicycle drivetrain calculator. <a href="https://github.com/siikasmaa/ratas">Source on GitHub</a></p>
+    </header>
+
+    <form id="setup" autocomplete="off">
+      <label>Chainrings <input id="rings" value="50/34" spellcheck="false" /></label>
+      <label>Cassette <input id="cassette" value="11-34" spellcheck="false" /></label>
+      <label>Tyre <input id="tyre" value="700x28" spellcheck="false" /></label>
+      <label>Cadence <input id="cadence" type="number" min="20" max="250" value="90" /></label>
+    </form>
+    <p id="error" role="alert" hidden></p>
+
+    <section class="stage">
+      <div id="drawing"></div>
+      <div class="controls">
+        <button id="easier" type="button" title="Left arrow">◀ easier</button>
+        <button id="front" type="button" title="Up or down arrow">front ⇅</button>
+        <button id="harder" type="button" title="Right arrow">harder ▶</button>
+        <button id="tour" type="button" aria-pressed="false">tour the sequence</button>
+      </div>
+    </section>
+
+    <section class="pair">
+      <div>
+        <h2>Gears</h2>
+        <p class="hint">Speed in km/h at your cadence. Outlined gears make up the shift sequence. Click one to select it.</p>
+        <div id="grid" class="scroll"></div>
+      </div>
+      <div>
+        <h2>Speed bands</h2>
+        <p class="hint">What each gear of the sequence covers at ten rpm either side of your cadence.</p>
+        <div id="bands"></div>
+      </div>
+    </section>
+
+    <section id="di2">
+      <h2>Di2 over Bluetooth <span class="tag">experimental</span></h2>
+      <p>
+        Connect a Shimano Di2 with Bluetooth (12-speed, or 11-speed with a wireless unit) and the drawing follows the bike.
+        ratas only listens: it reads the battery, the D-Fly buttons and whatever the bike reports, and never changes a setting.
+        Close E-TUBE PROJECT first, and wake the bike by shifting once.
+      </p>
+      <p id="unsupported" class="warn" hidden>
+        This browser has no Web Bluetooth. Use Chrome or Edge on a computer or on Android, over HTTPS.
+      </p>
+      <div class="controls left">
+        <button id="connect" type="button">Connect Di2</button>
+        <label class="check"><input id="any" type="checkbox" /> list every Bluetooth device</label>
+        <span id="status">not connected</span>
+      </div>
+
+      <dl id="facts" hidden></dl>
+      <div id="channels" hidden></div>
+
+      <div id="teach" hidden>
+        <h3>Follow my gears</h3>
+        <p class="hint">
+          Shimano does not publish where the gear position sits in its reports, so ratas learns it from your bike.
+          Shift the bike, select the same gear in the chart above, then press Record. Two or three different cogs are
+          usually enough; do the same on the other chainring for the front.
+        </p>
+        <div class="controls left">
+          <button id="record" type="button">Record this gear</button>
+          <button id="forget" type="button">Forget</button>
+          <span id="learned"></span>
+        </div>
+      </div>
+
+      <div id="traffic" hidden>
+        <h3>Reports</h3>
+        <p class="hint">The latest report of each kind. Bytes that changed last are highlighted.</p>
+        <div id="frames" class="scroll"></div>
+        <div class="controls left">
+          <button id="save" type="button">Download capture</button>
+          <span id="count"></span>
+        </div>
+        <pre id="services"></pre>
+      </div>
+    </section>
+
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
