@@ -24,6 +24,7 @@ let model: Model | null = null;
 /** Ring index (0 is the smallest) and position along the cassette (0 is the largest cog). */
 let current: [number, number] = [0, 0];
 let touring = false;
+let paused = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 const fields = ["rings", "cassette", "tyre", "cadence"] as const;
 
@@ -61,6 +62,7 @@ function render(): void {
     cadence,
     gear: touring ? undefined : { ring: gear.ring, cog: gear.cog },
   });
+  applyPause();
   $("bands").innerHTML = bandSvg(drivetrain, { wheel, cadence, band: [Math.max(20, cadence - 10), cadence + 10] });
 
   const inSequence = new Set(sequence.map(([r, c]) => `${r},${c}`));
@@ -81,6 +83,18 @@ function render(): void {
   $("grid").innerHTML = `${html}</table>`;
   $("front").hidden = grid.length < 2;
   $("tour").setAttribute("aria-pressed", String(touring));
+}
+
+function applyPause(): void {
+  const svg = $("drawing").querySelector("svg");
+  if (paused) svg?.pauseAnimations();
+  else svg?.unpauseAnimations();
+  $("pause").setAttribute("aria-pressed", String(paused));
+}
+
+function togglePause(): void {
+  paused = !paused;
+  applyPause();
 }
 
 function select(ring: number, cog: number): void {
@@ -265,13 +279,22 @@ $("tour").addEventListener("click", () => {
   touring = !touring;
   render();
 });
+$("pause").addEventListener("click", togglePause);
 $("grid").addEventListener("click", (e) => {
   const button = (e.target as HTMLElement).closest("button");
   if (button) select(Number(button.dataset.ring), Number(button.dataset.cog));
 });
 document.addEventListener("keydown", (e) => {
   if (e.target instanceof HTMLInputElement || e.metaKey || e.ctrlKey || e.altKey) return;
-  const action = { ArrowLeft: () => step(-1), ArrowRight: () => step(1), ArrowUp: () => shiftFront(1), ArrowDown: () => shiftFront(-1) }[e.key];
+  // Space still presses a focused button.
+  if (e.key === " " && e.target instanceof HTMLButtonElement) return;
+  const action = {
+    ArrowLeft: () => step(-1),
+    ArrowRight: () => step(1),
+    ArrowUp: () => shiftFront(1),
+    ArrowDown: () => shiftFront(-1),
+    " ": togglePause,
+  }[e.key];
   if (action) {
     e.preventDefault();
     action();
