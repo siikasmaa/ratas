@@ -52,9 +52,31 @@ In Chrome or Edge, on a computer or on Android, the page can connect to a Shiman
 
 Before connecting, close E-TUBE PROJECT and shift once to wake the bike. Safari and Firefox have no Web Bluetooth, so this does not work on an iPhone.
 
-Editing Di2 settings from the browser is the long-term goal, as a replacement for the parts of E-TUBE PROJECT that are a chore. It is not there yet: that service needs the bike's passkey and an authenticated session, and it has to be worked out against real captures first.
+Changing Di2 settings from the browser is where this is heading. See [Goal](#goal).
 
 What is known about the protocol comes from [kelvkk/shimano-di2-media-controls](https://github.com/kelvkk/shimano-di2-media-controls), [moritzhoferer/Auuki](https://github.com/moritzhoferer/Auuki/pull/4), [r0adkll/cassette](https://github.com/r0adkll/cassette/pull/75) and [rpad300/KROMI_BIKECONTROL](https://github.com/rpad300/KROMI_BIKECONTROL).
+
+## Goal
+
+The goal is to set up a Di2 entirely from the browser, so that the E-TUBE PROJECT app is no longer needed. The settings sit in a separate service that needs the bike's passkey and an authenticated session, so each setting is worked out from real captures before it is added.
+
+- [x] Connect to a Di2 over Web Bluetooth
+- [x] Read the battery level, model and firmware
+- [x] Read the D-Fly button presses
+- [x] Learn where the gear position sits and follow the bike
+- [x] Save a capture of everything the bike sends
+- [ ] Map the E-TUBE settings service from captures
+- [ ] Authenticate with the bike's passkey
+- [ ] Read the current settings
+- [ ] Switch between manual, semi-synchronised and synchronised shifting
+- [ ] Write the ratas shift sequence to the bike as its synchronised shift map
+- [ ] Set multi-shift: how many gears and how fast
+- [ ] Assign the switches and D-Fly channels
+- [ ] Adjust the derailleurs
+- [ ] Back up the settings to a file and restore them
+- [ ] Check the components for errors
+- [ ] Update firmware
+- [ ] Change the passkey
 
 ## As a library
 
