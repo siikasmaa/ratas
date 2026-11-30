@@ -44,6 +44,18 @@ test("the cassette animation closes on a whole number of turns", () => {
   expect(last).toBeGreaterThan(0);
 });
 
+test("the cranks turn at the cadence, slowed down", () => {
+  const crankPeriod = (svg: string) => Number(/type="rotate" from="[^"]+" to="[^"]+" dur="([\d.]+)s"/.exec(svg)![1]);
+  const gear = { ring: 50, cog: 17 };
+  expect(crankPeriod(drivetrainSvg(compact, { wheel, cadence: 90, gear }))).toBe(4);
+  expect(crankPeriod(drivetrainSvg(compact, { wheel, cadence: 60, gear }))).toBe(6);
+  expect(crankPeriod(drivetrainSvg(compact, { wheel, cadence: 120, gear, slowdown: 2 }))).toBe(1);
+
+  const svg = drivetrainSvg(compact, { wheel, cadence: 75, gear });
+  expect(svg).toContain(">75<tspan");
+  expect(svg).toContain("slowed 6×");
+});
+
 test("a single gear is drawn without the tour", () => {
   const svg = drivetrainSvg(compact, { wheel, cadence: 90, gear: { ring: 50, cog: 17 } });
   expect(count(svg, "stroke-dashoffset")).toBe(1);

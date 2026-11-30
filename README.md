@@ -33,7 +33,7 @@ The path is chosen to use as few cross-chained gears as possible, then to keep t
 
 ### Drawing
 
-The drawing shows the selected gear. The left and right arrow keys move along the shift sequence, up and down change chainring, and *tour the sequence* shifts through all of it. The SVG animates itself, with no script, so it also works in a README.
+The drawing shows the selected gear. The left and right arrow keys move along the shift sequence, up and down change chainring, and *tour the sequence* shifts through all of it. The SVG animates itself, with no script, so it also works in a README. The cranks turn at your cadence, six times slower than life so that the eye can follow the cassette and chain.
 
 ### Speed bands
 

@@ -66,13 +66,14 @@ export interface DrawOptions {
   gear?: { ring: number; cog: number };
   /** Seconds each gear is shown for. */
   dwell?: number;
-  /** Seconds per crank revolution. Slower than life so that the eye can follow. */
-  crankPeriod?: number;
+  /** How many times slower than life the cranks turn, so that the eye can follow the cassette and chain. */
+  slowdown?: number;
 }
 
 export function drivetrainSvg(d: Drivetrain, opts: DrawOptions): string {
   const dwell = opts.dwell ?? 2;
-  const period = opts.crankPeriod ?? 4;
+  const slowdown = opts.slowdown ?? 6;
+  const period = (60 / opts.cadence) * slowdown;
   const W = 760;
   const H = 470;
   const y = 252;
@@ -142,7 +143,10 @@ export function drivetrainSvg(d: Drivetrain, opts: DrawOptions): string {
     `<title>${describe(d)}</title>`,
     `<rect width="${W}" height="${H}" rx="14" fill="${PANEL}"/>`,
     `<text x="28" y="44" fill="${INK}" font-size="20" font-weight="700">${describe(d)}</text>`,
-    `<text x="${W - 28}" y="44" fill="${MUTED}" font-size="13" text-anchor="end">${opts.wheel.label} · ${opts.cadence} rpm</text>`,
+    `<text x="${W - 28}" y="44" fill="${MUTED}" font-size="13" text-anchor="end">${opts.wheel.label}</text>`,
+    `<text x="${W - 28}" y="84" fill="${INK}" font-size="30" font-weight="700" text-anchor="end">${opts.cadence}` +
+      `<tspan fill="${MUTED}" font-size="13" font-weight="400"> rpm</tspan></text>`,
+    `<text x="${W - 28}" y="108" fill="${MUTED}" font-size="13" text-anchor="end">slowed ${slowdown}×</text>`,
   );
 
   // Far-side crank arm, behind everything.
