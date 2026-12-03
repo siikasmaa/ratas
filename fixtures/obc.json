@@ -1,0 +1,27 @@
+{
+  "buttons": [
+    { "states": [["shiftUp", 1]], "bytes": [1, 1, 1] },
+    { "states": [["shiftDown", 0], ["cameraView", 3]], "bytes": [1, 2, 0, 64, 3] },
+    { "states": [["uTurn", 1], ["hudToggle", 1], ["powerUp3", 1]], "bytes": [1, 55, 1, 68, 1, 82, 1] }
+  ],
+  "status": [
+    { "battery": 81.6, "ready": true, "bytes": [2, 82, 1] },
+    { "battery": null, "ready": false, "bytes": [2, 255, 0] },
+    { "battery": 140, "ready": true, "bytes": [2, 100, 1] }
+  ],
+  "read": [
+    {
+      "bytes": [4, 1, 8, 109, 121, 119, 104, 111, 111, 115, 104, 5, 53, 46, 55, 46, 48, 3, 1, 2, 55],
+      "messages": [{ "type": "appInfo", "appId": "mywhoosh", "appVersion": "5.7.0", "buttons": [1, 2, 55] }],
+      "rest": []
+    },
+    {
+      "bytes": [0, 3, 2, 0, 128, 0],
+      "messages": [{ "type": "keepAlive" }, { "type": "haptic", "pattern": 2, "duration": 0, "intensity": 128 }, { "type": "keepAlive" }],
+      "rest": []
+    },
+    { "bytes": [0, 3, 1], "messages": [{ "type": "keepAlive" }], "rest": [3, 1] },
+    { "bytes": [4, 1, 8, 109, 121], "messages": [], "rest": [4, 1, 8, 109, 121] },
+    { "bytes": [0, 126, 1, 2], "messages": [{ "type": "keepAlive" }, { "type": "unknown", "bytes": [126, 1, 2] }], "rest": [] }
+  ]
+}
