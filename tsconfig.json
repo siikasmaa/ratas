@@ -18,6 +18,7 @@
     ]
   },
   "include": [
+    "scripts",
     "src",
     "test",
     "web"
