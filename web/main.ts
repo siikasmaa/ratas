@@ -4,6 +4,8 @@ import { type Gear, gearGrid, speedAt } from "../src/gears.ts";
 import { shiftSequence } from "../src/shift.ts";
 import { bandSvg, drivetrainSvg } from "../src/svg.ts";
 import { parseWheel, type Wheel } from "../src/wheel.ts";
+import { CLICK_BUTTONS, type ClickButton, decodeClick } from "../src/zwift.ts";
+import { connectClick } from "./click.ts";
 import { bluetoothAvailable, connect } from "./link.ts";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -262,6 +264,59 @@ function saveCapture(): void {
   URL.revokeObjectURL(url);
 }
 
+// ---- Zwift Click ----
+
+const clickHeld = new Map<string, ClickButton[]>();
+const clickBattery = new Map<string, number>();
+const clickLog: string[] = [];
+
+function onClickReport(device: string, bytes: number[]): void {
+  const report = decodeClick(bytes);
+  if (report?.type === "idle") return;
+  if (report?.type === "buttons") clickHeld.set(device, report.held);
+  if (report?.type === "battery") clickBattery.set(device, report.percent);
+  if (report?.type === "stopped") $("click-stopped").hidden = false;
+  const meaning = !report
+    ? "?"
+    : report.type === "buttons"
+      ? report.held.join(" + ") || "nothing held"
+      : report.type === "battery"
+        ? `battery ${report.percent} %`
+        : report.type;
+  clickLog.unshift(`${new Date().toISOString().slice(11, 23)}  ${device}  ${toHex(bytes)}  ${meaning}`);
+  clickLog.length = Math.min(clickLog.length, 200);
+  renderClick();
+}
+
+function renderClick(): void {
+  const held = new Set([...clickHeld.values()].flat());
+  $("click-buttons").hidden = $("click-traffic").hidden = clickLog.length === 0;
+  $("click-buttons").innerHTML =
+    Object.keys(CLICK_BUTTONS)
+      .map((name) => `<span class="channel ${held.has(name as ClickButton) ? "on" : ""}">${name}</span>`)
+      .join("") + [...clickBattery].map(([device, percent]) => `<span class="channel">${escape(device)}: ${percent} %</span>`).join("");
+  $("click-log").textContent = clickLog.join("\n");
+}
+
+async function addClick(): Promise<void> {
+  const status = $("click-status");
+  try {
+    await connectClick({
+      status: (text) => (status.textContent = text),
+      report: onClickReport,
+      gone(device) {
+        clickHeld.delete(device);
+        clickBattery.delete(device);
+        renderClick();
+      },
+    });
+    $("click-connect").textContent = "Connect another puck";
+  } catch (e) {
+    // Closing the chooser is not an error worth showing.
+    if ((e as Error).name !== "NotFoundError") status.textContent = `could not connect: ${(e as Error).message}`;
+  }
+}
+
 // ---- Wiring ----
 
 const params = new URLSearchParams(location.search);
@@ -318,10 +373,12 @@ $("forget").addEventListener("click", () => {
   renderLearned();
 });
 $("save").addEventListener("click", saveCapture);
+$("click-connect").addEventListener("click", addClick);
 
 if (!bluetoothAvailable()) {
   $("unsupported").hidden = false;
   $<HTMLButtonElement>("connect").disabled = true;
+  $<HTMLButtonElement>("click-connect").disabled = true;
 }
 try {
   const stored = JSON.parse(localStorage.getItem(RULES_KEY) ?? "null");
@@ -333,4 +390,4 @@ renderLearned();
 readSetup();
 
 // A hook for trying the page without a bike: feed it reports from the console.
-Object.assign(window, { ratasFrame: onFrame });
+Object.assign(window, { ratasFrame: onFrame, ratasClick: onClickReport });

@@ -72,11 +72,15 @@ final class ControllerServer {
 
     /// Presses a button and lets go of it.
     func tap(_ button: ObcButton) {
-        send(encodeButtons([(button, 1)]))
+        set(button, pressed: true)
         Task {
             try? await Task.sleep(for: Self.pressLength)
-            send(encodeButtons([(button, 0)]))
+            set(button, pressed: false)
         }
+    }
+
+    func set(_ button: ObcButton, pressed: Bool) {
+        send(encodeButtons([(button, pressed ? 1 : 0)]))
     }
 
     func takes(_ button: ObcButton) -> Bool {

@@ -22,53 +22,75 @@ struct ContentView: View {
     var body: some View {
         NavigationStack {
             Form {
-                bike
                 trainerApp
-                ForEach(1...4, id: \.self) { channel in
-                    Section("D-Fly channel \(channel)") {
-                        ForEach(RatasKit.Gesture.allCases, id: \.self) { gesture in
-                            actionPicker(Press(channel: channel, gesture: gesture))
-                        }
+                Section {
+                    connection("left puck", .click(.left), wake: "Close Zwift and Zwift Companion and press a button on the puck.")
+                    connection("right puck", .click(.right), wake: "Close Zwift and Zwift Companion and press a button on the puck.")
+                    HStack(alignment: .top, spacing: 12) {
+                        PuckView(side: .left, bridge: bridge)
+                        PuckView(side: .right, bridge: bridge)
                     }
+                    .listRowSeparator(.hidden, edges: .top)
+                } header: {
+                    Text("Zwift Click")
+                } footer: {
+                    Text("Tap a button to choose what it does. Zwift locks the left puck: it works for about a day after the Zwift app has connected to it.")
                 }
                 Section {
-                    LabeledContent("Last press", value: bridge.lastPress.map { "Channel \($0.channel), \($0.gesture.title.lowercased())" } ?? "None")
-                    LabeledContent("Last report", value: bridge.lastReport.map { String(format: "%02x", $0) }.joined(separator: " "))
-                        .monospaced()
+                    connection("Di2", .di2, wake: "Close E-TUBE PROJECT and press a shifter to wake the bike.")
+                    DflyView(bridge: bridge)
+                        .listRowSeparator(.hidden, edges: .top)
+                } header: {
+                    Text("Di2")
                 } footer: {
                     Text("Set the paddles to D-Fly channels in E-TUBE PROJECT first, and set them back before riding outside.")
+                }
+                Section("Last reports") {
+                    LabeledContent("Di2 press", value: bridge.lastPress.map { "Channel \($0.channel), \($0.gesture.title.lowercased())" } ?? "None")
+                    LabeledContent("Di2", value: hex(.di2)).monospaced()
+                    LabeledContent("Left puck", value: hex(.click(.left))).monospaced()
+                    LabeledContent("Right puck", value: hex(.click(.right))).monospaced()
                 }
             }
             .navigationTitle("Ratas")
         }
     }
 
-    @ViewBuilder private var bike: some View {
-        Section("Di2") {
-            switch bridge.di2State {
-            case .bluetoothOff:
-                Text("Bluetooth is off")
-            case .unauthorized:
-                Text("Allow Bluetooth for Ratas in Settings")
-            case .connected:
-                LabeledContent(bridge.bikeName ?? "Di2", value: bridge.battery.map { "\($0) %" } ?? "Connected")
-            case .connecting:
-                LabeledContent(bridge.bikeName ?? "Di2") { ProgressView() }
-                Text("Press a shifter to wake the bike.").foregroundStyle(.secondary)
-            case .scanning:
-                if bridge.bikes.isEmpty {
-                    LabeledContent("Searching") { ProgressView() }
-                    Text("Close E-TUBE PROJECT and press a shifter to wake the bike.").foregroundStyle(.secondary)
+    @ViewBuilder private func connection(_ title: String, _ source: Bridge.Source, wake: String) -> some View {
+        let accessory = bridge.accessories[source] ?? .init()
+        switch accessory.state {
+        case .bluetoothOff:
+            LabeledContent(title.capitalizedFirst, value: "Bluetooth is off")
+        case .unauthorized:
+            LabeledContent(title.capitalizedFirst, value: "Allow Bluetooth for Ratas in Settings")
+        case .connected:
+            LabeledContent(title.capitalizedFirst) {
+                if accessory.stopped {
+                    Label("Locked", systemImage: "lock.fill").foregroundStyle(.orange)
+                } else {
+                    Text(accessory.battery.map { "\($0) %" } ?? "Connected")
                 }
-                ForEach(bridge.bikes) { found in
-                    Button(found.name) { bridge.connect(found) }
-                }
-            case .idle:
-                Button("Find my Di2") { bridge.scan() }
             }
-            if bridge.hasSavedBike {
-                Button("Forget this bike", role: .destructive) { bridge.forgetBike() }
+            if accessory.stopped {
+                Text("Zwift has locked this puck. Connect it in the Zwift app once, close Zwift, and it works here for about a day.")
+                    .font(.footnote).foregroundStyle(.secondary)
             }
+        case .connecting:
+            LabeledContent(title.capitalizedFirst) { ProgressView() }
+            Text(wake).font(.footnote).foregroundStyle(.secondary)
+        case .scanning:
+            if accessory.found.isEmpty {
+                LabeledContent("Searching for the \(title)") { ProgressView() }
+                Text(wake).font(.footnote).foregroundStyle(.secondary)
+            }
+            ForEach(accessory.found) { found in
+                Button("\(found.name), \(title)") { bridge.connect(found, source) }
+            }
+        case .idle:
+            Button("Find my \(title)") { bridge.scan(source) }
+        }
+        if accessory.isSaved {
+            Button("Forget this \(title)", role: .destructive) { bridge.forget(source) }
         }
     }
 
@@ -98,27 +120,11 @@ struct ContentView: View {
         }
     }
 
-    private func actionPicker(_ press: Press) -> some View {
-        let current = bridge.mapping.actions[press]
-        return Picker(press.gesture.title, selection: Binding(
-            get: { bridge.mapping.actions[press] },
-            set: { bridge.mapping.actions[press] = $0 }
-        )) {
-            Text("Nothing").tag(ObcButton?.none)
-            // The current choice stays listed even when the connected app does not take it.
-            ForEach(ObcButton.allCases.filter { bridge.takes($0) || $0 == current }, id: \.self) { button in
-                Text(button.title).tag(ObcButton?.some(button))
-            }
-        }
+    private func hex(_ source: Bridge.Source) -> String {
+        bridge.lastReports[source, default: []].map { String(format: "%02x", $0) }.joined(separator: " ")
     }
 }
 
-private extension RatasKit.Gesture {
-    var title: String {
-        switch self {
-        case .short: "Press"
-        case .long: "Long press"
-        case .double: "Double press"
-        }
-    }
+private extension String {
+    var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
 }

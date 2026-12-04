@@ -90,6 +90,29 @@
       </div>
     </section>
 
+    <section id="click">
+      <h2>Zwift Click over Bluetooth <span class="tag">experimental</span></h2>
+      <p>
+        Connect a Zwift Click to see what it reports. A Click v2 is two pucks, and each is connected on its own.
+        ratas writes one greeting to the puck, which it needs before it reports anything, and after that only listens.
+        Close Zwift and Zwift Companion first, and press a button to wake the puck.
+      </p>
+      <div class="controls left">
+        <button id="click-connect" type="button">Connect a Zwift Click</button>
+        <span id="click-status">not connected</span>
+      </div>
+      <div id="click-buttons" hidden></div>
+      <p id="click-stopped" class="warn" hidden>
+        A puck says it has stopped. Zwift locks the left puck of a Click v2: connect it in the Zwift app once, close Zwift,
+        and it reports here for about a day.
+      </p>
+      <div id="click-traffic" hidden>
+        <h3>Reports</h3>
+        <p class="hint">The latest reports, newest first, with what ratas makes of each.</p>
+        <pre id="click-log"></pre>
+      </div>
+    </section>
+
     <script type="module" src="./main.ts"></script>
   </body>
 </html>

@@ -14,6 +14,7 @@ interface BluetoothRemoteGATTCharacteristic extends EventTarget {
   properties: BluetoothCharacteristicProperties;
   readValue(): Promise<DataView>;
   startNotifications(): Promise<BluetoothRemoteGATTCharacteristic>;
+  writeValueWithoutResponse(value: Uint8Array): Promise<void>;
 }
 
 interface BluetoothRemoteGATTService {
@@ -30,6 +31,7 @@ interface BluetoothRemoteGATTServer {
 }
 
 interface BluetoothDevice extends EventTarget {
+  id: string;
   name?: string;
   gatt?: BluetoothRemoteGATTServer;
 }

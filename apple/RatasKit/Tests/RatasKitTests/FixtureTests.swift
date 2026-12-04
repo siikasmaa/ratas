@@ -15,6 +15,27 @@ private struct DflyCase: Decodable {
     var frame: DflyFrame?
 }
 
+private struct ClickCase: Decodable {
+    struct Report: Decodable {
+        var type: String
+        var held: [ClickButton]?
+        var percent: Int?
+
+        var report: ClickReport? {
+            switch type {
+            case "buttons": .buttons(held: held!)
+            case "battery": .battery(percent: percent!)
+            case "idle": .idle
+            case "stopped": .stopped
+            default: nil
+            }
+        }
+    }
+
+    var bytes: [UInt8]
+    var report: Report?
+}
+
 private struct ObcFixtures: Decodable {
     struct State: Decodable {
         var button: ObcButton
@@ -74,6 +95,15 @@ private struct ObcFixtures: Decodable {
     let cases: [DflyCase] = try fixture("dfly")
     #expect(!cases.isEmpty)
     for c in cases { #expect(decodeDfly(c.bytes) == c.frame) }
+}
+
+@Test func clickFixtures() throws {
+    let cases: [ClickCase] = try fixture("click")
+    #expect(!cases.isEmpty)
+    for c in cases {
+        #expect((c.report == nil) == (c.report?.report == nil))
+        #expect(decodeClick(c.bytes) == c.report?.report)
+    }
 }
 
 @Test func openBikeControlFixtures() throws {

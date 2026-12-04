@@ -247,7 +247,8 @@ dd {
   margin: 0;
 }
 
-#channels {
+#channels,
+#click-buttons {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
