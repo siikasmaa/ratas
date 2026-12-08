@@ -144,7 +144,6 @@ final class Bridge {
     }
 
     private func refresh() {
-        if centrals[.di2]!.state != .connected { tracker.reset() }
         for side in ClickSide.allCases {
             if centrals[.click(side)]!.state != .connected {
                 clickBattery[side] = nil

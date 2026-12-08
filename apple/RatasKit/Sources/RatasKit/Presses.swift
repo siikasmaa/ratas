@@ -16,26 +16,27 @@ public struct Press: Hashable, Codable, Sendable {
 /// Turns the stream of D-Fly reports into presses.
 ///
 /// A channel's byte is its state plus a count in the low nibble, so a press
-/// is a byte that changed into a pressed state. This reading of the count is
-/// a guess that has not been checked against a bike.
+/// is a byte that changed into a pressed state. The bike reports only when
+/// something happens: a tap is one report, and a hold is a long press
+/// followed by a release.
 public struct DflyTracker: Sendable {
     private var previous: [UInt8]?
 
     public init() {}
 
-    /// Forgets the last report, for when the bike reconnects.
-    public mutating func reset() {
-        previous = nil
-    }
-
     public mutating func presses(in bytes: [UInt8]) -> [Press] {
         guard let frame = decodeDfly(bytes) else { return [] }
         defer { previous = bytes }
-        // The first report may describe a press from before the connection.
-        guard let previous else { return [] }
+        // With nothing to compare the first report to, a press in it counts
+        // only when no other channel could have caused the report.
+        let alone = frame.channels.filter { $0 != .idle }.count == 1
         return frame.channels.enumerated().compactMap { index, state in
             let at = index + 1
-            guard at >= previous.count || previous[at] != bytes[at] else { return nil }
+            if let previous {
+                guard at >= previous.count || previous[at] != bytes[at] else { return nil }
+            } else if !alone {
+                return nil
+            }
             let gesture: Gesture? = switch state {
             case .short: .short
             case .long: .long

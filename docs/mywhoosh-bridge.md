@@ -74,13 +74,13 @@ In MyWhoosh: the Connection screen, the OpenBikeControl icon, Yes, then pick the
 - [x] **Zwift Click v2 written.** Decoder with shared fixtures, and the app finds each puck, greets it, maps its buttons and shows a locked puck as locked. It builds for a device and the screen has been looked at in the simulator, where there is no Bluetooth.
 - [x] **Controllers drawn.** The screen draws both pucks and the four D-Fly channels. A button shows its action, lights up when pressed and opens the list of actions.
 - [ ] **App run on a device.** It has not been started once.
-- [ ] **D-Fly decoding confirmed on a bike.** See the open questions.
+- [x] **D-Fly decoding confirmed on a bike.** A capture from the web page (12-speed, firmware 4.1.0.0) shows a tap and a hold on two channels decoding as expected. See *What the capture showed*. A double press was not in it.
 - [ ] **Zwift Click confirmed on the pucks.** See the open questions.
 
 ## Next
 
 1. **MyWhoosh on the same device.** Connect MyWhoosh to Ratas on the iPad and use the Shift up and Shift down buttons on the Ratas screen. This checks that Bonjour and the connection work within one device, without the bike.
-2. **Di2.** Assign two paddles to D-Fly channels, tap *Find my Di2* and press a shifter to wake the bike. *Last press* and *Last report* at the bottom of the screen should follow the paddles.
+2. **Di2 in the app.** With buttons assigned to D-Fly channels, tap *Find my Di2* and press a shifter to wake the bike. *Last press* and *Last report* at the bottom of the screen should follow the buttons. The reports themselves are confirmed; what is left is the scan, the pairing and the connection on iOS.
 3. **Zwift Click in Chrome.** `bun run web`, open the page in Chrome on the Mac and connect each puck in the Zwift Click section. The buttons should light up by name and the reports are listed. This settles the open questions about the pucks before the app is on a device.
 4. **Zwift Click in the app.** Close Zwift and Zwift Companion, find each puck and press its buttons. They should light up in the drawing and shift.
 5. **Background.** Shift with MyWhoosh in front. Start Ratas from the home screen for this, not from Xcode, because the debugger keeps a background app awake. If it fails, try Split View and Slide Over and note which case fails.
@@ -90,10 +90,34 @@ In MyWhoosh: the Connection screen, the OpenBikeControl icon, Yes, then pick the
 9. **An icon and TestFlight.**
 10. **Later.** Unlocking the left puck without Zwift. A phone layout for the Apple TV case, and assigning and restoring D-Fly channels from the app.
 
+## What the capture showed
+
+From a capture of a 12-speed Di2 on firmware 4.1.0.0, made with the web page.
+
+- **D-Fly reports arrive only when something happens**, as indications on `2ac2`. Nothing is sent on connecting, and the characteristic cannot be read.
+- **A tap is one report.** The channel's byte becomes `11`: short press, count 1. No release follows.
+- **A hold is two reports.** `22` (long press, count 2) and then `03` (released, count 3), 0.6 s apart both times it was tried.
+- **The other channels keep their last byte** in every report, so a press is a byte that changed, which is what `DflyTracker` looks for.
+
+  ```
+  22 f0 11 f0 f0    tap on channel 2
+  23 11 11 f0 f0    tap on channel 1
+  24 22 11 f0 f0    channel 1 held
+  25 03 11 f0 f0    channel 1 let go
+  26 03 22 f0 f0    channel 2 held
+  27 03 03 f0 f0    channel 2 let go
+  ```
+
+- **The gear position is in the periodic report.** `2ac1` sends a 17-byte report starting with `00` about four times a second: byte 3 is the chainring and byte 5 the cog, both counted from 1, and bytes 4 and 6 are how many of each there are (`02` and `0c`). The web page still learns this from samples and could read it directly.
+- **Two-byte reports also come on `2ac2`**, `10 04` and `11 04`, two minutes apart. What they mean is not known. They decode to no press.
+
 ## Open questions
 
-- **How does the bike report a press?** `DflyTracker` assumes a channel's byte is a state in the high bits and a count in the low nibble, and treats a byte that changes into a pressed state as one press. Nobody has checked this on a bike. A few *Last report* values from real presses, or a capture from the web page, settle it.
-- **Does the first press after connecting get lost?** The tracker ignores the first report so that a stale one cannot shift. If the bike only reports on presses, that costs the first press.
+- **Does the count carry on, or start again, after the bike sleeps or reconnects?** The tracker keeps the last report across reconnects. If the bike starts again from the same byte it last sent, one press is missed.
+- **What does a double press look like?** The decoder expects `0x40`, from other projects. The capture has none.
+- **Is a tap reported when the paddle goes down or when it comes up?** It decides how quick a shift can feel.
+- **Is the 0.6 s between a long press and its release the rider's, or a fixed delay?** It decides whether holding a paddle can keep shifting.
+- **The first report of a session** counts as a press only when a single channel is active in it. Otherwise there is no telling which channel caused it, and it is skipped.
 - **Does the Di2 advertise in a way the scan finds?** The scan keeps devices with Shimano's company identifier or the `18ef` service in their advertisement.
 - **Do the pucks advertise in a way the scan finds?** The scan keeps devices whose manufacturer data starts with Zwift's company identifier and the puck's type: `4a 09 0b` for the left and `4a 09 0a` for the right. BikeControl marks the two types as unconfirmed.
 - **Which bit is which button?** BikeControl has two tables that disagree. The one used here is the one it sends to Zwift when it plays a controller.

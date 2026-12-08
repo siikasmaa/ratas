@@ -2,6 +2,10 @@
   { "bytes": [32, 240, 240, 240, 240], "frame": { "counter": 32, "channels": ["idle", "idle", "idle", "idle"] } },
   { "bytes": [33, 16, 32, 64, 0], "frame": { "counter": 33, "channels": ["short", "long", "double", "released"] } },
   { "bytes": [34, 19, 243], "frame": { "counter": 34, "channels": ["short", "idle"] } },
+  { "bytes": [34, 240, 17, 240, 240], "frame": { "counter": 34, "channels": ["idle", "short", "idle", "idle"] } },
+  { "bytes": [36, 34, 17, 240, 240], "frame": { "counter": 36, "channels": ["long", "short", "idle", "idle"] } },
+  { "bytes": [39, 3, 3, 240, 240], "frame": { "counter": 39, "channels": ["released", "released", "idle", "idle"] } },
+  { "bytes": [16, 4], "frame": { "counter": 16, "channels": ["released"] } },
   { "bytes": [1], "frame": null },
   { "bytes": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "frame": null }
 ]
