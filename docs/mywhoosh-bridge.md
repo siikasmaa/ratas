@@ -94,6 +94,7 @@ In MyWhoosh: the Connection screen, the OpenBikeControl icon, Yes, then pick the
 
 From a capture of a 12-speed Di2 on firmware 4.1.0.0, made with the web page.
 
+- **The presses in it are the hood buttons**, which were on channels 1 and 2 with nothing changed in E-TUBE PROJECT. The paddles still shifted the derailleurs. Paddles set to D-Fly need the other two channels, or the hood buttons give theirs up.
 - **D-Fly reports arrive only when something happens**, as indications on `2ac2`. Nothing is sent on connecting, and the characteristic cannot be read.
 - **A tap is one report.** The channel's byte becomes `11`: short press, count 1. No release follows.
 - **A hold is two reports.** `22` (long press, count 2) and then `03` (released, count 3), 0.6 s apart both times it was tried.
@@ -109,14 +110,14 @@ From a capture of a 12-speed Di2 on firmware 4.1.0.0, made with the web page.
   ```
 
 - **The gear position is in the periodic report.** `2ac1` sends a 17-byte report starting with `00` about four times a second: byte 3 is the chainring and byte 5 the cog, both counted from 1, and bytes 4 and 6 are how many of each there are (`02` and `0c`). The web page still learns this from samples and could read it directly.
-- **Two-byte reports also come on `2ac2`**, `10 04` and `11 04`, two minutes apart. What they mean is not known. They decode to no press.
+- **Two-byte reports also come on `2ac2`**, `10 04` and `11 04`, two minutes apart. What they mean is not known. Each came with a rear shift from cog 6 to 7 on the small ring, and not with a front shift. They decode to no press.
 
 ## Open questions
 
 - **Does the count carry on, or start again, after the bike sleeps or reconnects?** The tracker keeps the last report across reconnects. If the bike starts again from the same byte it last sent, one press is missed.
 - **What does a double press look like?** The decoder expects `0x40`, from other projects. The capture has none.
 - **Is a tap reported when the paddle goes down or when it comes up?** It decides how quick a shift can feel.
-- **Is the 0.6 s between a long press and its release the rider's, or a fixed delay?** It decides whether holding a paddle can keep shifting.
+- **Is the 0.6 s between a long press and its release the rider's, or a fixed delay?** It decides whether holding a paddle can keep shifting. Both holds in the capture were about equally long, so it does not say. One long hold of several seconds would.
 - **The first report of a session** counts as a press only when a single channel is active in it. Otherwise there is no telling which channel caused it, and it is skipped.
 - **Does the Di2 advertise in a way the scan finds?** The scan keeps devices with Shimano's company identifier or the `18ef` service in their advertisement.
 - **Do the pucks advertise in a way the scan finds?** The scan keeps devices whose manufacturer data starts with Zwift's company identifier and the puck's type: `4a 09 0b` for the left and `4a 09 0a` for the right. BikeControl marks the two types as unconfirmed.
