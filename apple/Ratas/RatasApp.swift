@@ -30,7 +30,7 @@ struct ContentView: View {
                         PuckView(side: .left, bridge: bridge)
                         PuckView(side: .right, bridge: bridge)
                     }
-                    .listRowSeparator(.hidden, edges: .top)
+                    .topSeparatorHidden()
                 } header: {
                     Text("Zwift Click")
                 } footer: {
@@ -39,11 +39,16 @@ struct ContentView: View {
                 Section {
                     connection("Di2", .di2, wake: "Close E-TUBE PROJECT and press a shifter to wake the bike.")
                     DflyView(bridge: bridge)
-                        .listRowSeparator(.hidden, edges: .top)
+                        .topSeparatorHidden()
                 } header: {
                     Text("Di2")
                 } footer: {
                     Text("Set the paddles to D-Fly channels in E-TUBE PROJECT first, and set them back before riding outside.")
+                }
+                Section {
+                    NavigationLink("Trainer bench") { TrainerSpikeView() }
+                } footer: {
+                    Text("For finding out what the trainer takes. It needs the trainer to itself, so not while riding in MyWhoosh.")
                 }
                 Section("Last reports") {
                     LabeledContent("Di2 press", value: bridge.lastPress.map { "Channel \($0.channel), \($0.gesture.title.lowercased())" } ?? "None")
@@ -127,4 +132,14 @@ struct ContentView: View {
 
 private extension String {
     var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
+}
+
+private extension View {
+    @ViewBuilder func topSeparatorHidden() -> some View {
+        #if os(tvOS)
+        self
+        #else
+        listRowSeparator(.hidden, edges: .top)
+        #endif
+    }
 }
