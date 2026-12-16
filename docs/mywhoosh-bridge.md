@@ -4,6 +4,8 @@ An iPhone and iPad app that turns the shifters of a Shimano Di2 into a controlle
 
 This is a working plan. It says what exists, what has been checked and what comes next.
 
+The app is growing into a cycling app of its own, which will take over from the bridge. See [Cycling app](cycling-app.md).
+
 ## How it works
 
 ```
