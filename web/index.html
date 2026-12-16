@@ -113,6 +113,63 @@
       </div>
     </section>
 
+    <section id="trainer">
+      <h2>Trainer bench <span class="tag">experimental</span></h2>
+      <p>
+        Connect a smart trainer to find out what it takes: the standard commands (FTMS) and Zwift's own, which carry virtual gears.
+        Unlike the sections above, this one writes to the device, but only when you press a button.
+        Close Zwift, MyWhoosh and the trainer's own app first: a trainer may take one connection only.
+      </p>
+      <div class="controls left">
+        <button id="trainer-connect" type="button">Connect a trainer</button>
+        <span id="trainer-status">not connected</span>
+      </div>
+      <div id="trainer-bench" hidden>
+        <dl id="trainer-readings"></dl>
+
+        <h3>What to send</h3>
+        <div class="controls left">
+          <label>Power <input id="trainer-watts" type="number" value="150" min="0" max="2000" step="10" /> W</label>
+          <label>Gear ratio <input id="trainer-ratio" type="number" value="2.4" min="0.5" max="6" step="0.2" /></label>
+          <label>Grade <input id="trainer-grade" type="number" value="0" min="-20" max="25" step="0.5" /> %</label>
+        </div>
+
+        <h3>FTMS</h3>
+        <p class="hint">
+          Take control first. Try these before greeting the trainer below, and again after: the greeting may switch FTMS off
+          until the trainer is reconnected.
+        </p>
+        <div class="controls left">
+          <button data-send="ftms-control" type="button">Take control</button>
+          <button data-send="ftms-start" type="button">Start</button>
+          <button data-send="ftms-power" type="button">Hold the power</button>
+          <button data-send="ftms-grade" type="button">Set the grade</button>
+        </div>
+
+        <h3>Zwift protocol</h3>
+        <p class="hint">
+          Greet first: the trainer takes no commands until it has been sent the word RideOn, and sends it back. Then change the
+          gear ratio while pedalling steadily. The resistance should change like a shift.
+        </p>
+        <div class="controls left">
+          <button data-send="zwift-greet" type="button">Greet</button>
+          <button data-send="zwift-greet-0201" type="button">Greet, with 02 01</button>
+          <button data-send="zwift-init" type="button">Send 41 08 05</button>
+          <button data-send="zwift-ratio" type="button">Set the gear ratio</button>
+          <button data-send="zwift-ask" type="button">Ask for the gear ratio</button>
+          <button data-send="zwift-power" type="button">Hold the power</button>
+          <button data-send="zwift-grade" type="button">Set the grade</button>
+        </div>
+
+        <h3>Log</h3>
+        <p class="hint">Everything sent and received, newest first. The download has all of it, oldest first.</p>
+        <div class="controls left">
+          <button id="trainer-save" type="button">Download log</button>
+        </div>
+        <pre id="trainer-log"></pre>
+      </div>
+    </section>
+
     <script type="module" src="./main.ts"></script>
   </body>
 </html>

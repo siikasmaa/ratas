@@ -56,6 +56,10 @@ Changing Di2 settings from the browser is where this is heading. See [Goal](#goa
 
 What is known about the protocol comes from [kelvkk/shimano-di2-media-controls](https://github.com/kelvkk/shimano-di2-media-controls), [moritzhoferer/Auuki](https://github.com/moritzhoferer/Auuki/pull/4), [r0adkll/cassette](https://github.com/r0adkll/cassette/pull/75) and [rpad300/KROMI_BIKECONTROL](https://github.com/rpad300/KROMI_BIKECONTROL).
 
+## Trainer bench
+
+The last section of the page connects to a smart trainer and sends it commands one at a time: target power and grade over the standard Fitness Machine Service, and gear ratio, target power and grade over Zwift's own protocol, which is what gives a trainer with a single sprocket its virtual gears. It shows what the trainer reports and keeps a log of every byte both ways to download. It is there to find out what a trainer takes, for the [cycling app](docs/cycling-app.md). Zwift's protocol is not published and comes from the projects listed in that document.
+
 ## Goal
 
 The goal is to set up a Di2 entirely from the browser, so that the E-TUBE PROJECT app is no longer needed. The settings sit in a separate service that needs the bike's passkey and an authenticated session, so each setting is worked out from real captures before it is added.

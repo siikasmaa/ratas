@@ -4,8 +4,28 @@ import { type Gear, gearGrid, speedAt } from "../src/gears.ts";
 import { shiftSequence } from "../src/shift.ts";
 import { bandSvg, drivetrainSvg } from "../src/svg.ts";
 import { parseWheel, type Wheel } from "../src/wheel.ts";
-import { CLICK_BUTTONS, type ClickButton, decodeClick } from "../src/zwift.ts";
+import {
+  FTMS_CONTROL_POINT,
+  FTMS_INDOOR_BIKE_DATA,
+  FTMS_REQUEST_CONTROL,
+  FTMS_START,
+  ftmsReading,
+  ftmsResponse,
+  ftmsSimulation,
+  ftmsTargetPower,
+  HEART_RATE_MEASUREMENT,
+  heartRateBeats,
+  type TrainerReading,
+  ZWIFT_ASK_GEAR_RATIO,
+  ZWIFT_TRAINER_GREETING,
+  zwiftGearRatio,
+  zwiftGrade,
+  zwiftReading,
+  zwiftTargetPower,
+} from "../src/trainer.ts";
+import { CLICK_BUTTONS, type ClickButton, decodeClick, ZWIFT_ASYNC, ZWIFT_SYNC_RX } from "../src/zwift.ts";
 import { connectClick } from "./click.ts";
+import { connectTrainer, type TrainerLink } from "./trainer.ts";
 import { bluetoothAvailable, connect } from "./link.ts";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -317,6 +337,121 @@ async function addClick(): Promise<void> {
   }
 }
 
+// ---- Trainer bench ----
+
+let trainer: TrainerLink | null = null;
+const trainerLog: string[] = [];
+const trainerStart = performance.now();
+/** The same numbers can come three ways. They are kept apart to see which ways this trainer uses. */
+const trainerSays: { ftms?: TrainerReading; zwift?: TrainerReading; heartRate?: number } = {};
+
+function trainerNote(text: string): void {
+  trainerLog.push(`${((performance.now() - trainerStart) / 1000).toFixed(2).padStart(8)}  ${text}`);
+  $("trainer-log").textContent = trainerLog.slice(-200).reverse().join("\n");
+}
+
+const describeReading = (r: TrainerReading) =>
+  [r.power !== undefined && `${r.power} W`, r.cadence !== undefined && `${Math.round(r.cadence)} rpm`, r.speed !== undefined && `${r.speed.toFixed(1)} km/h`, r.heartRate !== undefined && `${r.heartRate} bpm`]
+    .filter(Boolean)
+    .join(", ");
+
+function onTrainerValue(characteristic: string, bytes: number[]): void {
+  let meaning = "";
+  if (characteristic === FTMS_INDOOR_BIKE_DATA) {
+    const reading = ftmsReading(bytes);
+    if (reading) trainerSays.ftms = reading;
+    meaning = reading ? describeReading(reading) : "not understood";
+  } else if (characteristic === FTMS_CONTROL_POINT) {
+    const answer = ftmsResponse(bytes);
+    if (answer) meaning = `answer to ${toHex([answer.command])}: ${answer.result === 1 ? "done" : `refused, code ${answer.result}`}`;
+  } else if (characteristic === HEART_RATE_MEASUREMENT) {
+    const beats = heartRateBeats(bytes);
+    if (beats !== null) trainerSays.heartRate = beats;
+    meaning = beats === null ? "" : `${beats} bpm`;
+  } else if (characteristic === ZWIFT_ASYNC) {
+    const reading = zwiftReading(bytes);
+    if (reading) {
+      trainerSays.zwift = reading;
+      meaning = describeReading(reading);
+    }
+  } else if (ZWIFT_TRAINER_GREETING.every((byte, i) => bytes[i] === byte)) {
+    // The greeting comes back as it was sent.
+    meaning = "greeted";
+  }
+  trainerNote(`← ${characteristic.slice(0, 8)}  ${toHex(bytes)}  ${meaning}`);
+  renderTrainer();
+}
+
+function renderTrainer(): void {
+  const rows: [string, string][] = [
+    ["FTMS", trainerSays.ftms ? describeReading(trainerSays.ftms) : "nothing"],
+    ["Zwift", trainerSays.zwift ? describeReading(trainerSays.zwift) : "nothing"],
+    ["Heart rate service", trainerSays.heartRate === undefined ? "nothing" : `${trainerSays.heartRate} bpm`],
+  ];
+  $("trainer-readings").innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${escape(v)}</dd>`).join("");
+}
+
+async function sendTrainer(what: string): Promise<void> {
+  const watts = Number($<HTMLInputElement>("trainer-watts").value);
+  const ratio = Number($<HTMLInputElement>("trainer-ratio").value);
+  const grade = Number($<HTMLInputElement>("trainer-grade").value);
+  const commands: Record<string, [to: string, bytes: readonly number[], label: string]> = {
+    "ftms-control": [FTMS_CONTROL_POINT, FTMS_REQUEST_CONTROL, "FTMS take control"],
+    "ftms-start": [FTMS_CONTROL_POINT, FTMS_START, "FTMS start"],
+    "ftms-power": [FTMS_CONTROL_POINT, ftmsTargetPower(watts), `FTMS target ${watts} W`],
+    "ftms-grade": [FTMS_CONTROL_POINT, ftmsSimulation(grade), `FTMS grade ${grade} %`],
+    "zwift-greet": [ZWIFT_SYNC_RX, ZWIFT_TRAINER_GREETING, "Zwift RideOn"],
+    "zwift-greet-0201": [ZWIFT_SYNC_RX, [...ZWIFT_TRAINER_GREETING, 0x02, 0x01], "Zwift RideOn 02 01"],
+    "zwift-init": [ZWIFT_SYNC_RX, [0x41, 0x08, 0x05], "Zwift, what one project sends after the greeting"],
+    "zwift-ratio": [ZWIFT_SYNC_RX, zwiftGearRatio(ratio), `Zwift gear ratio ${ratio}`],
+    "zwift-ask": [ZWIFT_SYNC_RX, ZWIFT_ASK_GEAR_RATIO, "Zwift ask for the gear ratio"],
+    "zwift-power": [ZWIFT_SYNC_RX, zwiftTargetPower(watts), `Zwift target ${watts} W`],
+    "zwift-grade": [ZWIFT_SYNC_RX, zwiftGrade(grade), `Zwift grade ${grade} %`],
+  };
+  const [to, bytes, label] = commands[what]!;
+  try {
+    const sent = await trainer?.send(to, bytes);
+    trainerNote(sent ? `→ ${toHex([...bytes])}  ${label}` : `Not sent, the trainer has no ${to}: ${label}`);
+  } catch (e) {
+    trainerNote(`Refused: ${label}: ${(e as Error).message}`);
+  }
+}
+
+async function toggleTrainer(): Promise<void> {
+  if (trainer) return trainer.disconnect();
+  const status = $("trainer-status");
+  try {
+    trainer = await connectTrainer({
+      status: (text) => (status.textContent = text),
+      note: trainerNote,
+      value: onTrainerValue,
+      gone() {
+        trainer = null;
+        delete trainerSays.ftms;
+        delete trainerSays.zwift;
+        delete trainerSays.heartRate;
+        renderTrainer();
+        $("trainer-connect").textContent = "Connect a trainer";
+      },
+    });
+    $("trainer-bench").hidden = false;
+    $("trainer-connect").textContent = "Disconnect";
+    renderTrainer();
+  } catch (e) {
+    // Closing the chooser is not an error worth showing.
+    if ((e as Error).name !== "NotFoundError") status.textContent = `could not connect: ${(e as Error).message}`;
+  }
+}
+
+function saveTrainerLog(): void {
+  const url = URL.createObjectURL(new Blob([trainerLog.join("\n") + "\n"], { type: "text/plain" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `trainer-log-${new Date().toISOString().slice(0, 19).replace(/:/g, "")}.txt`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 // ---- Wiring ----
 
 const params = new URLSearchParams(location.search);
@@ -374,11 +509,17 @@ $("forget").addEventListener("click", () => {
 });
 $("save").addEventListener("click", saveCapture);
 $("click-connect").addEventListener("click", addClick);
+$("trainer-connect").addEventListener("click", toggleTrainer);
+$("trainer-save").addEventListener("click", saveTrainerLog);
+for (const button of document.querySelectorAll<HTMLElement>("[data-send]")) {
+  button.addEventListener("click", () => sendTrainer(button.dataset.send!));
+}
 
 if (!bluetoothAvailable()) {
   $("unsupported").hidden = false;
   $<HTMLButtonElement>("connect").disabled = true;
   $<HTMLButtonElement>("click-connect").disabled = true;
+  $<HTMLButtonElement>("trainer-connect").disabled = true;
 }
 try {
   const stored = JSON.parse(localStorage.getItem(RULES_KEY) ?? "null");
