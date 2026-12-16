@@ -1,0 +1,33 @@
+{
+  "commands": [
+    { "protocol": "zwift", "command": "gearRatio", "value": 2.4, "bytes": [4, 42, 4, 16, 192, 187, 1] },
+    { "protocol": "zwift", "command": "grade", "value": 5, "bytes": [4, 34, 3, 16, 232, 7] },
+    { "protocol": "zwift", "command": "grade", "value": -0.5, "bytes": [4, 34, 2, 16, 99] },
+    { "protocol": "zwift", "command": "targetPower", "value": 250, "bytes": [4, 24, 250, 1] },
+    { "protocol": "ftms", "command": "targetPower", "value": 250, "bytes": [5, 250, 0] },
+    { "protocol": "ftms", "command": "grade", "value": -1.5, "bytes": [17, 0, 0, 106, 255, 40, 51] }
+  ],
+  "readings": [
+    { "protocol": "zwift", "bytes": [3, 8, 187, 1, 16, 90, 24, 181, 24, 32, 142, 1], "reading": { "power": 187, "cadence": 90, "speed": 31.25, "heartRate": 142 } },
+    { "protocol": "zwift", "bytes": [3], "reading": {} },
+    { "protocol": "zwift", "bytes": [3, 8], "reading": null },
+    { "protocol": "zwift", "bytes": [3, 8, 187, 1, 42, 9, 1], "reading": null },
+    { "protocol": "zwift", "bytes": [42, 8, 0], "reading": null },
+    { "protocol": "ftms", "bytes": [68, 2, 53, 12, 180, 0, 187, 0, 142], "reading": { "power": 187, "cadence": 90, "speed": 31.25, "heartRate": 142 } },
+    { "protocol": "ftms", "bytes": [68, 2, 53, 12, 180, 0, 187], "reading": null },
+    { "protocol": "ftms", "bytes": [65, 0, 255, 255], "reading": { "power": -1 } },
+    { "protocol": "ftms", "bytes": [65, 1, 200, 0, 1, 2, 3, 4, 5], "reading": { "power": 200 } },
+    { "protocol": "ftms", "bytes": [0], "reading": null }
+  ],
+  "heartRate": [
+    { "bytes": [0, 142], "beats": 142 },
+    { "bytes": [1, 44, 1], "beats": 300 },
+    { "bytes": [1, 44], "beats": null },
+    { "bytes": [], "beats": null }
+  ],
+  "responses": [
+    { "bytes": [128, 5, 1], "response": { "command": 5, "result": 1 } },
+    { "bytes": [128, 0, 5], "response": { "command": 0, "result": 5 } },
+    { "bytes": [5, 1], "response": null }
+  ]
+}

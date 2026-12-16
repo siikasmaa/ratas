@@ -91,6 +91,57 @@ private struct ObcFixtures: Decodable {
     var read: [Read]
 }
 
+private struct TrainerFixtures: Decodable {
+    struct Command: Decodable {
+        var `protocol`, command: String
+        var value: Double
+        var bytes: [UInt8]
+
+        var encoded: [UInt8]? {
+            switch "\(`protocol`) \(command)" {
+            case "zwift gearRatio": ZwiftTrainer.gearRatio(value)
+            case "zwift grade": ZwiftTrainer.grade(value)
+            case "zwift targetPower": ZwiftTrainer.targetPower(Int(value))
+            case "ftms targetPower": Ftms.targetPower(Int(value))
+            case "ftms grade": Ftms.simulation(grade: value)
+            default: nil
+            }
+        }
+    }
+
+    struct Reading: Decodable {
+        var `protocol`: String
+        var bytes: [UInt8]
+        var reading: TrainerReading?
+    }
+
+    struct Beats: Decodable {
+        var bytes: [UInt8]
+        var beats: Int?
+    }
+
+    struct Response: Decodable {
+        var bytes: [UInt8]
+        var response: Ftms.Response?
+    }
+
+    var commands: [Command]
+    var readings: [Reading]
+    var heartRate: [Beats]
+    var responses: [Response]
+}
+
+@Test func trainerFixtures() throws {
+    let trainer: TrainerFixtures = try fixture("trainer")
+    #expect(!trainer.commands.isEmpty && !trainer.readings.isEmpty && !trainer.heartRate.isEmpty && !trainer.responses.isEmpty)
+    for c in trainer.commands { #expect(c.encoded == c.bytes) }
+    for c in trainer.readings {
+        #expect((c.protocol == "zwift" ? ZwiftTrainer.reading(c.bytes) : Ftms.reading(c.bytes)) == c.reading)
+    }
+    for c in trainer.heartRate { #expect(HeartRate.beats(c.bytes) == c.beats) }
+    for c in trainer.responses { #expect(Ftms.response(c.bytes) == c.response) }
+}
+
 @Test func dflyFixtures() throws {
     let cases: [DflyCase] = try fixture("dfly")
     #expect(!cases.isEmpty)
