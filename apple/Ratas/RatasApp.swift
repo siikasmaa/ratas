@@ -46,6 +46,11 @@ struct ContentView: View {
                     Text("Set the paddles to D-Fly channels in E-TUBE PROJECT first, and set them back before riding outside.")
                 }
                 Section {
+                    NavigationLink("Ride screen") { RideScreen() }
+                } footer: {
+                    Text("The ride as it is drawn, with a demo ride on it. It does not use the trainer.")
+                }
+                Section {
                     NavigationLink("Trainer bench") { TrainerSpikeView() }
                 } footer: {
                     Text("For finding out what the trainer takes. It needs the trainer to itself, so not while riding in MyWhoosh.")

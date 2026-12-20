@@ -189,3 +189,20 @@ import Testing
         #expect(tallest > sizes.profileHeight - sizes.profileBlock - sizes.profileBlockGap)
     }
 }
+
+@Test func theCameraWidensAndClosesWithSpeed() {
+    #expect(RideCamera.rush(speed: 20) == 0)
+    #expect(RideCamera.rush(speed: 28) == 0)
+    #expect(abs(RideCamera.rush(speed: 44) - 0.5) < 1e-6)
+    #expect(RideCamera.rush(speed: 60) == 1)
+    #expect(RideCamera.rush(speed: 80) == 1)
+    let fast = RideCamera.appleTV.at(speed: 60)
+    #expect(fast.fieldOfView == 59)
+    #expect(abs(fast.back - 4.35) < 1e-6)
+    #expect(RideCamera.appleTV.at(speed: 20) == RideCamera.appleTV)
+    #expect(RideCamera.appleTV.position == SIMD3(1.2, 2.15, 4.9))
+    #expect(RideCamera.appleTV.target == SIMD3(-1.35, 0.3, -6))
+    #expect(RideCamera.touchViews.map(\.name) == ["Close view", "Low view", "High view"])
+    let half = RideCamera.close.towards(.high, by: 0.5)
+    #expect(abs(half.up - 3.675) < 1e-6 && half.fieldOfView == 49)
+}
