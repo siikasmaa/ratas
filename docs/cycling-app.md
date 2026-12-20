@@ -342,7 +342,9 @@ Each step ends in something that can be ridden or looked at.
 - [x] **Trainer bench written.** A screen behind *Trainer bench* that finds a trainer, shows what it says three ways (FTMS, Zwift, heart rate service) and sends each command from a button. It builds and has not been run.
 - [x] **The same bench on the web page**, as its last section, for Chrome on a computer. `src/trainer.ts` has the messages and both sides are tested against `fixtures/trainer.json`. It can only reach the services it asks for (FTMS, Zwift's, heart rate), so its list of what the trainer offers is shorter than the app's.
 - [ ] **Bench run on the Core 2**, from either. See below.
-- [ ] **The look.** Drawn on the canvas for six screens and written down in [The look](#the-look). None of it is in the app, whose only screens are the bridge and the bench. The table there is filled in screen by screen.
+- [ ] **The look.** Drawn on the canvas for six screens and written down in [The look](#the-look). The table there is filled in screen by screen.
+- [x] **The look's numbers in `RatasKit`**, tested: the voxel mesher, the panels' colours, corners and sizes, the zones, the cameras, and what each panel of a workout ride says.
+- [x] **The workout ride's panels written**, for the Apple TV and the iPad, behind *Ride screen*, with a demo ride on them. They were written without Xcode: they have not been built, and not been put beside the artboards.
 - [ ] Everything else.
 
 ```
@@ -409,6 +411,13 @@ Where the canvas and the rest of this document pull apart. Each is settled by ch
 - **Panels at dusk** are tinted purple on the sprint artboard and nowhere else. Either the panels follow the world or they do not.
 - **The Apple TV in a ride** has no pause notice and no menu drawn, and no way shown to end a ride on either device.
 - **Zone 3 has no colour**, and nothing is drawn above zone 5 except a sprint's red. The red is also two reds: `#ff6b61` on the panels and `#ff5d5d` in the world.
+
+What the code had to decide, because a real ride needs it and the canvas does not show it. Each stands until it is drawn:
+
+- **The cue off target.** The canvas only ever says *On target* and *Paused*. The code says *Below target* and *Above target* when the power is outside the frame.
+- **How tall a minute's column is.** The canvas gives heights for its own workout only. The code takes the share of the hardest step's power, raised to one and a half, which gives the canvas's 8 and 3 blocks, and 7 and 3 on the iPad.
+- **A screen that is not the artboard's.** The panels are laid out at the artboard's sizes and scaled as one to fit. That is a stand-in for the iPad mini's own layout.
+- **Leaving a ride.** The Menu button on the Apple TV, and an *End ride* button under the *Paused* notice on the iPad.
 
 ## Sources
 
