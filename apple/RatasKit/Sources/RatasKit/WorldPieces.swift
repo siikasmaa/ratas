@@ -2,15 +2,17 @@
 // where each corner reads its own. The app's RealityKit view and the package's own small renderer
 // both draw from these, so what is tested here is what is shown.
 //
-// What is not in them, and so not drawn yet: shadows, fog, the bend of the road, the rounded edges
-// of the cubes, the shine of the sun off a surface, the pattern on the water and the sun's disc. See "The look" in docs/cycling-app.md.
+// The land's shadows are in them: see WorldShade.swift. What is not, and so not drawn yet: fog, the
+// bend of the road, the rounded edges of the cubes, the shine of the sun off a surface, the pattern
+// on the water, shadows on the water and the sun's disc. See "The look" in docs/cycling-app.md.
 
 import Foundation
 
 /// One thing to draw.
 public struct WorldPiece: Sendable {
     public let mesh: VoxelMesh
-    public let swatches: VoxelSwatches
+    /// The picture its colours are read from.
+    public let picture: WorldPicture
     /// Where each corner of the mesh reads its colour in the picture.
     public let places: [SIMD2<Float>]
     /// 1 hides what is behind it. Less lets it through.
@@ -18,14 +20,22 @@ public struct WorldPiece: Sendable {
 
     public init(_ mesh: VoxelMesh, _ swatches: VoxelSwatches, opacity: Float = 1) {
         self.mesh = mesh
-        self.swatches = swatches
+        picture = swatches.picture
         places = swatches.places(of: mesh)
+        self.opacity = opacity
+    }
+
+    /// A piece whose picture was painted for it, corner by corner.
+    public init(_ mesh: VoxelMesh, picture: WorldPicture, places: [SIMD2<Float>], opacity: Float = 1) {
+        self.mesh = mesh
+        self.picture = picture
+        self.places = places
         self.opacity = opacity
     }
 
     /// The colour a corner is shown in, in sRGB from 0 to 1.
     public func color(_ corner: Int) -> SIMD3<Float> {
-        swatches.color(at: places[corner])
+        picture.color(at: places[corner])
     }
 }
 
@@ -44,10 +54,10 @@ extension VoxelMesh {
 extension World {
     /// The picture of the land's colours. Every strip of every chunk reads from the same one.
     public var landSwatches: VoxelSwatches {
-        VoxelSwatches(palette: look.palette.map(\.linear), jitter: WorldLook.landJitter, light: look.light)
+        VoxelSwatches(palette: look.palette.map(\.linear), jitter: WorldLook.landJitter, light: look.light, shadows: true)
     }
 
-    /// The three strips of a chunk. This is the slow part of making a world, and can be done away from the screen.
+    /// The three strips of a chunk with no shadows on them. `WorldLand.pieces` gives them with theirs.
     public func land(chunk: Int, swatches: VoxelSwatches) -> [WorldPiece] {
         meshes(chunk: chunk).map { WorldPiece($0, swatches) }
     }
@@ -78,7 +88,7 @@ extension World {
     }
 }
 
-// MARK: - The arch and the kerb
+// MARK: - The arch
 
 extension WorldArch {
     /// The arch in the colour of the zone it leads to.
@@ -87,69 +97,79 @@ extension WorldArch {
     }
 }
 
-extension WorldKerbs {
-    /// How many pairs of blocks are in the zone's colour: every other pair along the road.
-    public static let zonePairs = count / 4
-
-    /// Every cream block of the kerb as one mesh, where the blocks are before the kerb is moved along.
-    public static func creamPiece(light: WorldLight) -> WorldPiece {
-        var mesh = VoxelMesh()
-        for index in 0..<count {
-            let block = kerb(index)
-            if !block.zone { mesh.append(voxelBox(size: size, centre: block.centre, color: WorldLook.cream.linear)) }
-        }
-        return WorldPiece(mesh, VoxelSwatches(palette: [.zero, WorldLook.cream.linear], jitter: 0, light: light))
-    }
-
-    /// The two blocks of a pair in a zone's colour, one each side of the road, at z = 0. Every such
-    /// pair is this mesh moved to `zonePairZ`.
-    public static func zonePiece(zone: VoxelColor, light: WorldLight) -> WorldPiece {
-        var mesh = VoxelMesh()
-        for index in 0..<2 {
-            var centre = kerb(index).centre
-            centre.z = 0
-            mesh.append(voxelBox(size: size, centre: centre, color: WorldLook.zoneMarker))
-        }
-        return WorldPiece(
-            mesh, VoxelSwatches(palette: [.zero, WorldLook.zoneMarker], jitter: 0, light: light, zone: zone.linear))
-    }
-
-    /// Where along z a pair in the zone's colour is before the kerb is moved along. Pair 0 is the one furthest behind.
-    public static func zonePairZ(_ pair: Int) -> Float {
-        kerb(pair * 4).centre.z
-    }
-}
-
 // MARK: - The rider
 
 extension RiderModel {
-    /// What to draw of each part, in the part's own frame: its cubes, or its boxes and then its disc.
-    public func pieces(light: WorldLight) -> [RiderPartName: [WorldPiece]] {
-        var pieces: [RiderPartName: [WorldPiece]] = [:]
-        let cubes = VoxelSwatches(palette: kit.palette.map(\.linear), jitter: RiderModel.jitter, light: light)
-        for part in parts {
-            pieces[part.name] = [WorldPiece(part.mesh, cubes)]
-        }
-        for part in plainParts {
-            var drawn: [WorldPiece] = []
+    /// How many steps there are from a rider in shadow to a rider in the sun. A renderer keeps
+    /// the rider's colours ready for each and shows the nearest.
+    public static let sunSteps = 8
+
+    /// The step nearest an amount of sun from 0 to 1.
+    public static func sunStep(_ sunlight: Float) -> Int {
+        Int((min(1, max(0, sunlight)) * Float(sunSteps)).rounded())
+    }
+
+    /// The pictures a rider's colours are read from, in a given amount of sun: one for all the
+    /// parts made of cubes, and for each plain part one for its boxes and one for each disc.
+    private func swatches(light: WorldLight, sunlight: Float) -> (cubes: VoxelSwatches, plain: [[VoxelSwatches]]) {
+        let cubes = VoxelSwatches(
+            palette: kit.palette.map(\.linear), jitter: RiderModel.jitter, light: light, sunlight: sunlight)
+        let plain = plainParts.map { part in
+            var all: [VoxelSwatches] = []
             // The boxes of one part are all of one colour.
             if let colour = part.boxes.first?.color.linear {
+                all.append(VoxelSwatches(palette: [.zero, colour], jitter: 0, light: light, sunlight: sunlight))
+            }
+            for disc in part.discs {
+                // A disc takes no light.
+                all.append(VoxelSwatches(palette: [.zero, disc.color.linear], jitter: 0, light: light, takesLight: false))
+            }
+            return all
+        }
+        return (cubes, plain)
+    }
+
+    /// What to draw of each part, in the part's own frame: its cubes, or its boxes and then its disc.
+    ///
+    /// - Parameter sunlight: How much of the sun reaches the rider, from 0 under a tree to 1.
+    public func pieces(light: WorldLight, sunlight: Float = 1) -> [RiderPartName: [WorldPiece]] {
+        var pieces: [RiderPartName: [WorldPiece]] = [:]
+        let swatches = swatches(light: light, sunlight: sunlight)
+        for part in parts {
+            pieces[part.name] = [WorldPiece(part.mesh, swatches.cubes)]
+        }
+        for (part, colours) in zip(plainParts, swatches.plain) {
+            var drawn: [WorldPiece] = []
+            var colours = colours[...]
+            if let colour = part.boxes.first?.color.linear, let boxes = colours.popFirst() {
                 var mesh = VoxelMesh()
                 for box in part.boxes {
                     mesh.append(voxelBox(size: box.size, centre: .zero, color: colour).placed(box.placement))
                 }
-                drawn.append(WorldPiece(mesh, VoxelSwatches(palette: [.zero, colour], jitter: 0, light: light)))
+                drawn.append(WorldPiece(mesh, boxes))
             }
-            for disc in part.discs {
-                // A disc takes no light and is seen from both sides.
-                drawn.append(WorldPiece(
-                    RiderModel.mesh(disc),
-                    VoxelSwatches(palette: [.zero, disc.color.linear], jitter: 0, light: light, takesLight: false),
-                    opacity: disc.opacity))
+            for (disc, picture) in zip(part.discs, colours) {
+                // A disc is seen from both sides.
+                drawn.append(WorldPiece(RiderModel.mesh(disc), picture, opacity: disc.opacity))
             }
             pieces[part.name] = drawn
         }
         return pieces
+    }
+
+    /// Only the pictures of `pieces(light:sunlight:)`, piece for piece. The sun changes a rider's
+    /// colours and nothing else, so a renderer makes the pieces once and takes these for every
+    /// other amount of sun. Pieces that read the same colours get pictures that are equal.
+    public func pictures(light: WorldLight, sunlight: Float) -> [RiderPartName: [WorldPicture]] {
+        var pictures: [RiderPartName: [WorldPicture]] = [:]
+        let swatches = swatches(light: light, sunlight: sunlight)
+        for part in parts {
+            pictures[part.name] = [swatches.cubes.picture]
+        }
+        for (part, colours) in zip(plainParts, swatches.plain) {
+            pictures[part.name] = colours.map(\.picture)
+        }
+        return pictures
     }
 
     private static func mesh(_ disc: RiderDisc) -> VoxelMesh {
@@ -168,6 +188,7 @@ extension RiderModel {
                 mesh.slots.append(1)
                 mesh.occlusion.append(3)
                 mesh.shades.append(1)
+                mesh.shadows.append(0)
             }
             for step in 0..<UInt32(disc.segments) {
                 let (a, b) = (first + 1 + step, first + 1 + (step + 1) % UInt32(disc.segments))

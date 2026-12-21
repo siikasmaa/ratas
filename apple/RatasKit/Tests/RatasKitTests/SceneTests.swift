@@ -58,7 +58,8 @@ private func facesOutwards(_ mesh: VoxelMesh) -> Bool {
 @Test func thePictureOfColoursIsTheSameUpsideDown() {
     let world = World(theme: .alpine)
     let swatches = world.landSwatches
-    #expect(swatches.width == world.look.palette.count * 16)
+    // Sixteen shades of every colour, and each of them in the sun and in shadow.
+    #expect(swatches.width == world.look.palette.count * 16 * 4)
     #expect(swatches.height == 48)
     for y in 0..<swatches.height / 2 {
         let top = swatches.pixels[(y * swatches.width * 4)..<((y + 1) * swatches.width * 4)]
@@ -104,30 +105,47 @@ private func facesOutwards(_ mesh: VoxelMesh) -> Bool {
 @Test func theKerbInAZonesColourGlowsWithIt() {
     let light = World(theme: .lake).look.light
     let zone = PowerZone.four.worldColor
-    let piece = WorldKerbs.zonePiece(zone: zone, light: light)
-    #expect(piece.mesh.faces == 12)
+    let kerbs = WorldLand.plainKerbs()
+    #expect(kerbs.zone.count == 12 && kerbs.zone.allSatisfy { $0.faces == 12 })
+    let piece = WorldPiece(kerbs.zone[0], WorldKerbs.zoneSwatches(zone: zone, light: light))
     let top = piece.mesh.normals.firstIndex(of: SIMD3(0, 1, 0)) ?? 0
     // The marker's green is 0.3, so the block is the zone's colour times 1, and gives off 0.45 of it.
     let lit = light.shown(light.lit(zone.linear, normal: SIMD3(0, 1, 0), glow: zone.linear * 0.45))
     #expect(furthest(piece.color(top), lit) < 0.01)
     // Cream stays cream whatever the zone.
-    let cream = WorldKerbs.creamPiece(light: light)
-    #expect(cream.mesh.faces == 192 * 6)
+    let cream = WorldPiece(kerbs.cream, WorldKerbs.creamSwatches(light: light))
+    #expect(cream.mesh.faces == 24 * 6)
     let creamTop = cream.mesh.normals.firstIndex(of: SIMD3(0, 1, 0)) ?? 0
     #expect(furthest(cream.color(creamTop), light.shown(light.lit(WorldLook.cream.linear, normal: SIMD3(0, 1, 0)))) < 0.01)
 }
 
-@Test func thePairsInTheZonesColourAreEveryOtherPairOfTheKerb() {
-    #expect(WorldKerbs.zonePairs == 96)
-    for pair in 0..<WorldKerbs.zonePairs {
-        let (left, right) = (WorldKerbs.kerb(pair * 4), WorldKerbs.kerb(pair * 4 + 1))
-        #expect(left.zone && right.zone)
-        #expect(left.centre.z == WorldKerbs.zonePairZ(pair) && right.centre.z == WorldKerbs.zonePairZ(pair))
-        #expect(!WorldKerbs.kerb(pair * 4 + 2).zone)
+// The canvas moves one kerb along under the rider and brings it back every 4 m. Here each chunk of
+// land has its own, so that the land's shadows can lie on it. The blocks are in the same places.
+@Test(arguments: [30.0, 31.5, 400.25, 2001]) func theKerbStandsWhereTheCanvassDoes(distance: Double) {
+    var motion = WorldMotion(speed: 0, camera: .appleTV, start: distance)
+    motion.advance(by: 0, speed: 0, cadence: 0, camera: .appleTV)
+    var zone: [Float] = []
+    var cream: [Float] = []
+    for chunk in 0..<World.chunkCount {
+        for pair in 0..<WorldKerbs.pairsInChunk {
+            let z = motion.kerbPair(pair, chunk: chunk).z
+            if WorldKerbs.isZonePair(pair) { zone.append(z) } else { cream.append(z) }
+        }
     }
-    let piece = WorldKerbs.zonePiece(zone: PowerZone.one.worldColor, light: World(theme: .lake).look.light)
-    #expect(Set(piece.mesh.positions.map(\.x)) == [-4, -3.5, 3.5, 4])
-    #expect(Set(piece.mesh.positions.map(\.z)) == [-0.5, 0.5])
+    #expect(zone.count == 96 && cream.count == 96)
+    // The canvas's own blocks, by their numbers: where they are and which are in the zone's colour.
+    let moved = WorldKerbs.offset(distance: distance)
+    func nearest(_ z: Float, in blocks: [Float]) -> Float { blocks.map { abs($0 - z) }.min() ?? 9 }
+    for pair in 0..<(WorldKerbs.count / 2) {
+        let block = WorldKerbs.kerb(pair * 2)
+        let z = block.centre.z + moved
+        // The land comes round a little further behind the rider than the canvas's kerb does.
+        guard z < 14 && z > -322 else { continue }
+        #expect(nearest(z, in: block.zone ? zone : cream) < 1e-3)
+    }
+    let blocks = WorldLand.plainKerbs()
+    #expect(Set(blocks.zone[0].positions.map(\.x)) == [-4, -3.5, 3.5, 4])
+    #expect(Set(blocks.zone[1].positions.map(\.z)) == [-4.5, -3.5])
 }
 
 @Test(arguments: WorldTheme.allCases) func theSkyRunsFromTheHorizonsColourToTheZeniths(theme: WorldTheme) {
@@ -166,10 +184,9 @@ private func facesOutwards(_ mesh: VoxelMesh) -> Bool {
     #expect(abs(motion.time - 1) < 1e-9)
     #expect(abs(motion.pedalAngle - (RiderMotion.startingPedalAngle + 1.5 * 2 * Double.pi)) < 1e-9)
     #expect(abs(motion.wheelAngle - 10 / 0.345) < 1e-9)
-    // The kerb is moved along by what is left of the distance over 4 m: from 31 m, 10 m on, that is 1 m.
-    var kerb = WorldMotion(speed: 36, camera: .appleTV, start: 31)
-    for _ in 0..<100 { kerb.advance(by: 0.01, speed: 36, cadence: 90, camera: .appleTV) }
-    #expect(abs(kerb.kerbOffset - 1) < 1e-5)
+    // The kerb goes with the land: the first pair of the first chunk is where the chunk starts.
+    #expect(motion.kerbPair(0, chunk: 0).z == motion.chunkZ(0))
+    #expect(motion.kerbPair(3, chunk: 2).z == motion.chunkZ(2) - 6)
 }
 
 // Numbers worked out apart from the Swift, from the canvas's own shaders written again for Node.
@@ -273,7 +290,9 @@ private func facesOutwards(_ mesh: VoxelMesh) -> Bool {
     #expect(motion.arch == stood)
 
     // Pairs of the kerb beyond the arch show the zone to come, and nearer ones do not.
-    let shows = (0..<WorldKerbs.zonePairs).map { motion.zonePair($0) }
+    let shows = (0..<World.chunkCount).flatMap { chunk in
+        (0..<WorldKerbs.pairsInChunk).map { motion.kerbPair($0, chunk: chunk) }
+    }
     #expect(shows.contains { $0.next } && shows.contains { !$0.next })
     #expect(shows.allSatisfy { $0.next == ($0.z < (motion.archPlace ?? 0)) })
 
@@ -283,7 +302,7 @@ private func facesOutwards(_ mesh: VoxelMesh) -> Bool {
         for _ in 0..<20 { motion.advance(by: 0.05, ride: ride.state, camera: .appleTV) }
     }
     #expect(motion.arch == nil)
-    #expect(motion.zonePair(40).next == false)
+    #expect(motion.kerbPair(4, chunk: 3).next == false)
 }
 
 @Test func aPacerPedalsOutOfStepWithTheRider() {

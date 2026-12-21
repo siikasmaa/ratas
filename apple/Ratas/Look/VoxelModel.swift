@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 import RatasKit
 import RealityKit
+import simd
 
 // The package's pieces of a world as RealityKit's meshes and materials.
 //
@@ -9,8 +10,10 @@ import RealityKit
 // needs one: darker where cubes meet, a shade of its own for every cube. So each piece comes with a
 // small picture of every colour its faces can have, already lit and through the tone curve
 // (RatasKit's VoxelSwatches), and each corner points into it. The material only shows the picture,
-// and takes no light of RealityKit's. Whether RealityKit can do more than this, its own light,
-// shadows and fog, is an open question in docs/cycling-app.md.
+// and takes no light of RealityKit's. A material that takes no light takes no shadow either, so the
+// shadows are in the pictures too, and what moves lays its shadow on the road as a flat dark shape.
+// Whether RealityKit can do more than this, its own light and fog, is an open question in
+// docs/cycling-app.md.
 
 enum VoxelModelError: Error {
     case picture
@@ -43,12 +46,28 @@ enum VoxelModel {
         return material
     }
 
+    /// The material for a picture.
+    static func material(_ picture: WorldPicture, opacity: Float = 1) throws -> UnlitMaterial {
+        material(try texture(pixels: picture.pixels, width: picture.width, height: picture.height), opacity: opacity)
+    }
+
     /// The material for a piece's own picture.
     static func material(_ piece: WorldPiece) throws -> UnlitMaterial {
-        let swatches = piece.swatches
-        return material(
-            try texture(pixels: swatches.pixels, width: swatches.width, height: swatches.height),
-            opacity: piece.opacity)
+        try material(piece.picture, opacity: piece.opacity)
+    }
+
+    /// The material of a shadow laid on the road: black, letting this much less of the road through.
+    static func shadow(opacity: Float) -> UnlitMaterial {
+        var material = UnlitMaterial(applyPostProcessToneMap: false)
+        material.color = .init(tint: .black)
+        material.blending = .transparent(opacity: .init(scale: opacity))
+        return material
+    }
+
+    /// A turn and a move as RealityKit takes them.
+    static func transform(_ placement: RiderPlacement) -> Transform {
+        Transform(matrix: simd_float4x4(columns: (
+            SIMD4(placement.x, 0), SIMD4(placement.y, 0), SIMD4(placement.z, 0), SIMD4(placement.position, 1))))
     }
 
     /// A mesh whose corners each point into a picture.

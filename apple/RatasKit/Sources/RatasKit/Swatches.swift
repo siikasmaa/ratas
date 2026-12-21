@@ -43,16 +43,20 @@ public struct WorldLight: Sendable {
         max(0, a.x * b.x + a.y * b.y + a.z * b.z)
     }
 
-    /// The light a face gives back, by where it looks. There are no shadows in this, and no shine:
-    /// the canvas's surfaces also give a little of the sun back like a mirror, by where the camera is.
+    /// The light a face gives back, by where it looks. There is no shine in this: the canvas's
+    /// surfaces also give a little of the sun back like a mirror, by where the camera is.
     ///
     /// - Parameters:
     ///   - color: The face's colour in linear light.
     ///   - glow: The light the face gives off itself, whatever falls on it.
-    public func lit(_ color: SIMD3<Float>, normal: SIMD3<Float>, glow: SIMD3<Float> = .zero) -> SIMD3<Float> {
+    ///   - sunlight: How much of the sun reaches the face, from 0 in shadow to 1. The sky, the
+    ///     ground and the fill light a face in shadow as they do any other.
+    public func lit(
+        _ color: SIMD3<Float>, normal: SIMD3<Float>, glow: SIMD3<Float> = .zero, sunlight: Float = 1
+    ) -> SIMD3<Float> {
         let above = normal.y * 0.5 + 0.5
         let around = ground + (sky - ground) * above
-        let falling = sun * WorldLight.facing(normal, sunDirection) + around
+        let falling = sun * (WorldLight.facing(normal, sunDirection) * sunlight) + around
             + SIMD3<Float>(repeating: fill * WorldLight.facing(normal, fillDirection))
         // A surface that scatters light evenly gives back one part in pi of what falls on it.
         return color * falling / Float.pi + glow
@@ -86,20 +90,61 @@ public struct WorldLight: Sendable {
     }
 }
 
+/// A picture a renderer reads colours from.
+public struct WorldPicture: Hashable, Sendable {
+    public let width: Int
+    public let height: Int
+    /// Red, green, blue and alpha for each pixel, a byte each, in sRGB, the top row first.
+    public let pixels: [UInt8]
+
+    public init(width: Int, height: Int, pixels: [UInt8]) {
+        self.width = width
+        self.height = height
+        self.pixels = pixels
+    }
+
+    /// The colour at a place, across and down from 0 to 1, with the four pixels around it mixed
+    /// as a renderer does. Beyond the edge it is the edge's colour.
+    public func color(at place: SIMD2<Float>) -> SIMD3<Float> {
+        func around(_ along: Float, _ count: Int) -> (Int, Int, Float) {
+            let at = along * Float(count) - 0.5
+            let low = at.rounded(.down)
+            let first = min(count - 1, max(0, Int(low)))
+            let second = min(count - 1, max(0, Int(low) + 1))
+            return (first, second, at - low)
+        }
+        let (x0, x1, tx) = around(place.x, width)
+        let (y0, y1, ty) = around(place.y, height)
+        func pixel(_ x: Int, _ y: Int) -> SIMD3<Float> {
+            let at = (x + y * width) * 4
+            return SIMD3(Float(pixels[at]), Float(pixels[at + 1]), Float(pixels[at + 2])) / 255
+        }
+        let upper = pixel(x0, y0) + (pixel(x1, y0) - pixel(x0, y0)) * tx
+        let lower = pixel(x0, y1) + (pixel(x1, y1) - pixel(x0, y1)) * tx
+        return upper + (lower - upper) * ty
+    }
+}
+
 /// Every colour the faces of a mesh can have, as a picture, and where in it each corner reads its own.
 ///
 /// Across the picture is a column for each colour of the palette in each of a few shades. Down it,
 /// for each of the six ways a face can look, is that colour from a corner in the open to the darkest
 /// corner. The lower half is the upper half upside down, so that it does not matter which way up a
 /// renderer takes a picture to be.
+///
+/// A mesh that takes shadows has four pixels across for each column: in the sun, in shadow, in
+/// shadow and in the sun again. A corner reads between the first two, by how much of the sun it
+/// has lost.
 public struct VoxelSwatches: Sendable {
-    public let width: Int
-    public let height: Int
-    /// Red, green, blue and alpha for each pixel, a byte each, in sRGB, the top row first.
-    public let pixels: [UInt8]
+    public let picture: WorldPicture
+    public var width: Int { picture.width }
+    public var height: Int { picture.height }
+    public var pixels: [UInt8] { picture.pixels }
 
     private let shades: Int
     private let jitter: Float
+    /// How many pixels across a column is.
+    private let across: Int
 
     /// The six ways a face can look, in the order of the rows.
     public static let normals: [SIMD3<Float>] = [
@@ -115,17 +160,22 @@ public struct VoxelSwatches: Sendable {
     ///   - takesLight: Whether the light falls on the faces. If not, they only go through the tone curve.
     ///   - zone: The colour of a power zone in linear light. The colours that are there to be
     ///     replaced by it are, and glow with it. See `worldZoneColor`.
+    ///   - shadows: Whether the corners of the mesh say how much of the sun they have lost.
+    ///   - sunlight: How much of the sun reaches the whole mesh, from 0 to 1, as when a rider is
+    ///     under a tree.
     public init(
         palette: [SIMD3<Float>], jitter: Float, light: WorldLight?, shades: Int = 16, glow: SIMD3<Float> = .zero,
-        zone: SIMD3<Float>? = nil, takesLight: Bool = true
+        zone: SIMD3<Float>? = nil, takesLight: Bool = true, shadows: Bool = false, sunlight: Float = 1
     ) {
         let shades = max(1, jitter > 0 ? shades : 1)
         self.shades = shades
         self.jitter = jitter
-        width = max(1, palette.count) * shades
-        height = VoxelSwatches.normals.count * 4 * 2
+        across = shadows ? 4 : 1
+        let width = max(1, palette.count) * shades * across
+        let height = VoxelSwatches.normals.count * 4 * 2
         var pixels = [UInt8](repeating: 255, count: width * height * 4)
         let darkest = voxelOcclusion.first ?? 0.5
+        let suns: [Float] = shadows ? [sunlight, 0, 0, sunlight] : [sunlight]
         for (slot, colour) in palette.enumerated() {
             for step in 0..<shades {
                 let shade = shades == 1 ? 1 : 1 + (Float(step) / Float(shades - 1) * 2 - 1) * jitter
@@ -141,20 +191,23 @@ public struct VoxelSwatches: Sendable {
                             if marked != face { given += marked * worldZoneGlow }
                             face = marked
                         }
-                        let lit = takesLight ? light?.lit(face, normal: normal, glow: given) ?? face + given : face + given
-                        let shown = light?.shown(lit) ?? VoxelSwatches.written(lit)
-                        let y = side * 4 + row
-                        for line in [y, height - 1 - y] {
-                            let at = (slot * shades + step + line * width) * 4
-                            pixels[at] = UInt8((shown.x * 255).rounded())
-                            pixels[at + 1] = UInt8((shown.y * 255).rounded())
-                            pixels[at + 2] = UInt8((shown.z * 255).rounded())
+                        for (shadow, sun) in suns.enumerated() {
+                            let lit = takesLight
+                                ? light?.lit(face, normal: normal, glow: given, sunlight: sun) ?? face + given : face + given
+                            let shown = light?.shown(lit) ?? VoxelSwatches.written(lit)
+                            let y = side * 4 + row
+                            for line in [y, height - 1 - y] {
+                                let at = ((slot * shades + step) * across + shadow + line * width) * 4
+                                pixels[at] = UInt8((shown.x * 255).rounded())
+                                pixels[at + 1] = UInt8((shown.y * 255).rounded())
+                                pixels[at + 2] = UInt8((shown.z * 255).rounded())
+                            }
                         }
                     }
                 }
             }
         }
-        self.pixels = pixels
+        picture = WorldPicture(width: width, height: height, pixels: pixels)
     }
 
     private static func written(_ linear: SIMD3<Float>) -> SIMD3<Float> {
@@ -172,13 +225,16 @@ public struct VoxelSwatches: Sendable {
     ///   - shade: The cube's shade, near 1.
     ///   - side: Which way the face looks, as a place in `normals`.
     ///   - keeps: How much of the light the corner keeps, from the darkest corner's share to 1.
-    public func place(slot: Int, shade: Float, side: Int, keeps: Float) -> SIMD2<Float> {
+    ///   - shadow: How much of the sun the corner has lost, from 0 to 1. A picture without shadows has none to show.
+    public func place(slot: Int, shade: Float, side: Int, keeps: Float, shadow: Float = 0) -> SIMD2<Float> {
         let step = shades == 1 || jitter <= 0
             ? 0 : Int(((shade - (1 - jitter)) / (2 * jitter) * Float(shades - 1)).rounded())
         let column = slot * shades + min(shades - 1, max(0, step))
         let darkest = voxelOcclusion.first ?? 0.5
         let dark = min(1, max(0, (1 - keeps) / (1 - darkest)))
-        return SIMD2((Float(column) + 0.5) / Float(width), (Float(side * 4) + 0.5 + dark) / Float(height))
+        let shaded = across > 1 ? min(1, max(0, shadow)) : 0
+        return SIMD2(
+            (Float(column * across) + 0.5 + shaded) / Float(width), (Float(side * 4) + 0.5 + dark) / Float(height))
     }
 
     /// Where each corner of a mesh reads its colour.
@@ -194,22 +250,13 @@ public struct VoxelSwatches: Sendable {
             }
             return place(
                 slot: Int(mesh.slots[corner]), shade: mesh.shades[corner], side: side,
-                keeps: voxelOcclusion[Int(mesh.occlusion[corner])])
+                keeps: voxelOcclusion[Int(mesh.occlusion[corner])], shadow: mesh.shadows[corner])
         }
     }
 
-    /// The colour at a place, with the pixels on either side mixed as a renderer does. For tests.
+    /// The colour at a place, with the pixels around it mixed as a renderer does. For tests.
     public func color(at place: SIMD2<Float>) -> SIMD3<Float> {
-        let x = min(width - 1, max(0, Int(place.x * Float(width))))
-        let down = place.y * Float(height) - 0.5
-        let y0 = min(height - 1, max(0, Int(down.rounded(.down))))
-        let y1 = min(height - 1, y0 + 1)
-        let t = min(1, max(0, down - Float(y0)))
-        func pixel(_ y: Int) -> SIMD3<Float> {
-            let at = (x + y * width) * 4
-            return SIMD3(Float(pixels[at]), Float(pixels[at + 1]), Float(pixels[at + 2])) / 255
-        }
-        return pixel(y0) + (pixel(y1) - pixel(y0)) * t
+        picture.color(at: place)
     }
 }
 

@@ -67,6 +67,9 @@ public struct VoxelMesh: Sendable {
     public var occlusion: [UInt8] = []
     /// The cube's own shade, near 1.
     public var shades: [Float] = []
+    /// How much of the sun's light the corner has lost to what stands in its way, from 0 in the
+    /// sun to 1 in shadow. It is 0 until a `WorldLand` has worked it out.
+    public var shadows: [Float] = []
     public var indices: [UInt32] = []
 
     public init() {}
@@ -82,6 +85,7 @@ public struct VoxelMesh: Sendable {
         slots += other.slots
         occlusion += other.occlusion
         shades += other.shades
+        shadows += other.shadows
         indices += other.indices.map { $0 + first }
     }
 
@@ -182,6 +186,7 @@ public func voxelMesh(
                         mesh.slots.append(cell)
                         mesh.occlusion.append(UInt8(level))
                         mesh.shades.append(shade)
+                        mesh.shadows.append(0)
                     }
                     // The diagonal goes the way that keeps the darkening even across the square.
                     let order: SIMD4<UInt32> = lean > 0 ? SIMD4(0, 1, 2, 3) : SIMD4(1, 2, 3, 0)
@@ -221,6 +226,7 @@ public func voxelBox(size: SIMD3<Float>, centre: SIMD3<Float>, slot: UInt8 = 1, 
             mesh.slots.append(slot)
             mesh.occlusion.append(3)
             mesh.shades.append(1)
+            mesh.shadows.append(0)
         }
         mesh.indices += [first, first + 1, first + 2, first, first + 2, first + 3]
     }

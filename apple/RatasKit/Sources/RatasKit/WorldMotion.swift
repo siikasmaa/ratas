@@ -126,11 +126,6 @@ public struct WorldMotion: Sendable {
         World.chunkZ(chunk, distance: distance)
     }
 
-    /// How far along z the whole kerb is moved.
-    public var kerbOffset: Float {
-        WorldKerbs.offset(distance: distance)
-    }
-
     /// Where along z the arch stands, whether or not it is in sight.
     public var archPlace: Float? {
         arch.map { WorldArch.z(at: $0, distance: distance) }
@@ -141,10 +136,34 @@ public struct WorldMotion: Sendable {
         archPlace.flatMap { WorldArch.isSeen(z: $0) ? $0 : nil }
     }
 
-    /// Where along z a pair of the kerb's zone blocks is, and whether it already shows the zone to come.
-    public func zonePair(_ pair: Int) -> (z: Float, next: Bool) {
-        let z = WorldKerbs.zonePairZ(pair) + kerbOffset
+    /// Where along z a pair of the kerb's blocks is, and whether it already shows the zone to come.
+    ///
+    /// - Parameters:
+    ///   - pair: Which pair beside the chunk, from the chunk's start.
+    public func kerbPair(_ pair: Int, chunk: Int) -> (z: Float, next: Bool) {
+        let z = chunkZ(chunk) + WorldKerbs.pairZ(pair)
         return (z, WorldKerbs.showsNextZone(z: z, arch: archPlace))
+    }
+
+    // MARK: The sun on what moves
+
+    /// How much of the sun reaches something on the road, and the road where its shadow falls,
+    /// both from 0 to 1. Under a tree a rider is darker and throws no shadow.
+    ///
+    /// - Parameters:
+    ///   - position: Where it is, as it is drawn: the rider is at z = 0.
+    ///   - towards: Towards the sun.
+    public func sun(at position: SIMD3<Float>, from road: WorldRoadSun, towards: SIMD3<Float>) -> (rider: Float, shadow: Float) {
+        func along(_ z: Float) -> Double { distance - Double(z) }
+        // A bike is about this long either way from its middle.
+        var rider: Float = 0
+        for ahead: Float in [-0.6, 0, 0.6] {
+            rider += road.onRider(x: position.x, along: along(position.z + ahead)) / 3
+        }
+        // The middle of the shadow is where the rider's middle falls on the road.
+        let thrown = towards.y > 0 ? -WorldRoadSun.riderHeight / towards.y : 0
+        let shadow = road.onRoad(x: position.x + towards.x * thrown, along: along(position.z + towards.z * thrown))
+        return (rider, shadow)
     }
 
     /// How far sideways the clouds have drifted.
