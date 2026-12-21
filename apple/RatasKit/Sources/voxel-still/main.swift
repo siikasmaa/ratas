@@ -1,7 +1,7 @@
 // Draws one picture of a world to a file, from the same pieces and the same motion the app draws from.
 //
-//   voxel-still [--theme lake|dusk|alpine] [--view tv|close|low|high] [--pose seated|climbing|sprinting]
-//               [--speed km/h] [--zone 1|2|4|5|6] [--arch metres] [--next 1|2|4|5|6] [--pacer]
+//   voxel-still [--theme lake|dusk|alpine] [--view tv|sprint|climb|close|low|high]
+//               [--pose seated|climbing|sprinting] [--start metres] [--speed km/h] [--zone 1|2|4|5|6] [--arch metres] [--next 1|2|4|5|6] [--pacer]
 //               [--fog] [--curve number] [--hill number] [--width pixels] [--out file.ppm]
 //
 // Without --fog, --curve and --hill the picture is what the app has to draw from. With them it shows
@@ -38,6 +38,8 @@ func zone(_ name: String?) -> PowerZone? {
 let theme = WorldTheme(rawValue: options["theme"] ?? "lake") ?? .lake
 let pose = RiderPose(rawValue: options["pose"] ?? "seated") ?? .seated
 let camera: RideCamera = switch options["view"] {
+case "sprint": .sprint
+case "climb": .climb
 case "close": .close
 case "low": .low
 case "high": .high
@@ -51,13 +53,14 @@ let hill = Float(options["hill"] ?? "") ?? 0
 let now = zone(options["zone"]) ?? .four
 let next = zone(options["next"]) ?? .one
 let archAhead = Double(options["arch"] ?? "")
+let start = Double(options["start"] ?? "") ?? World.rideStart
 
 let world = World(theme: theme)
 let look = world.look
 let light = look.light
 let fog = flags.contains("fog") ? Fog(color: light.shown(look.fog.linear), density: look.fogDensity) : nil
 
-var motion = WorldMotion(speed: speed, camera: camera)
+var motion = WorldMotion(speed: speed, camera: camera, start: start)
 // A moment of riding, so that the legs and the wheels are somewhere.
 for _ in 0..<20 { motion.advance(by: 0.05, speed: speed, cadence: 90, camera: camera) }
 let archZ = archAhead.map { Float(-$0) }
