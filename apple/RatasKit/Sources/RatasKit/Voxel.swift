@@ -113,9 +113,18 @@ public func voxelMesh(
     _ grid: VoxelGrid, size: Float, origin: SIMD3<Float>, palette: [VoxelColor],
     jitter: Float = 0.07, bottom: Bool = false, seed: Int = 1
 ) -> VoxelMesh {
+    voxelMesh(grid, size: size, origin: origin, linear: palette.map(\.linear), jitter: jitter, bottom: bottom, seed: seed)
+}
+
+/// The mesh of a grid whose palette is given in linear light, for colours that
+/// are mixed and so have no place among the written ones.
+public func voxelMesh(
+    _ grid: VoxelGrid, size: Float, origin: SIMD3<Float>, linear: [SIMD3<Float>],
+    jitter: Float = 0.07, bottom: Bool = false, seed: Int = 1
+) -> VoxelMesh {
     var mesh = VoxelMesh()
-    let linear = palette.map(\.linear)
     guard grid.nx > 2, grid.nz > 2 else { return mesh }
+    let sides = faces
     for z in 1..<(grid.nz - 1) {
         for y in 0..<grid.ny {
             for x in 1..<(grid.nx - 1) {
@@ -124,36 +133,42 @@ public func voxelMesh(
                 let at = SIMD3(x, y, z)
                 let colour = linear[Int(cell)]
                 let shade = 1 + Float(voxelHash(Int32(truncatingIfNeeded: x + seed * 91), Int32(y), Int32(z)) - 0.5) * 2 * jitter
-                for (side, face) in faces.enumerated() {
+                for side in 0..<6 {
                     if side == 3 && !bottom { continue }
+                    let face = sides[side]
                     let out = at &+ face.n
                     if grid.at(out.x, out.y, out.z) != 0 { continue }
                     let first = UInt32(mesh.positions.count)
-                    var open = [Int](repeating: 0, count: 4)
-                    for corner in 0..<4 {
-                        let p = corner == 1 || corner == 2 ? 1 : 0
-                        let q = corner >= 2 ? 1 : 0
+                    let normal = SIMD3<Float>(Float(face.n.x), Float(face.n.y), Float(face.n.z))
+                    let corner = at &+ SIMD3(max(face.n.x, 0), max(face.n.y, 0), max(face.n.z, 0))
+                    // How open the first and third corners are, less the second and fourth.
+                    var lean = 0
+                    for turn in 0..<4 {
+                        let p = turn == 1 || turn == 2 ? 1 : 0
+                        let q = turn >= 2 ? 1 : 0
                         let du = face.u &* (p * 2 - 1)
                         let dv = face.v &* (q * 2 - 1)
                         let a = grid.at(out.x + du.x, out.y + du.y, out.z + du.z) != 0 ? 1 : 0
                         let b = grid.at(out.x + dv.x, out.y + dv.y, out.z + dv.z) != 0 ? 1 : 0
                         let c = grid.at(out.x + du.x + dv.x, out.y + du.y + dv.y, out.z + du.z + dv.z) != 0 ? 1 : 0
                         let level = a == 1 && b == 1 ? 0 : 3 - a - b - c
-                        open[corner] = level
-                        let cube = at &+ SIMD3(max(face.n.x, 0), max(face.n.y, 0), max(face.n.z, 0)) &+ face.u &* p &+ face.v &* q
+                        lean += turn % 2 == 0 ? level : -level
+                        let cube = corner &+ face.u &* p &+ face.v &* q
                         mesh.positions.append(SIMD3<Float>(Float(cube.x), Float(cube.y), Float(cube.z)) * size + origin)
-                        mesh.normals.append(SIMD3<Float>(Float(face.n.x), Float(face.n.y), Float(face.n.z)))
+                        mesh.normals.append(normal)
                         let lit = colour * (voxelOcclusion[level] * shade)
                         mesh.colors.append(SIMD3(min(1, lit.x), min(1, lit.y), min(1, lit.z)))
                         mesh.slots.append(cell)
                         mesh.occlusion.append(UInt8(level))
                     }
                     // The diagonal goes the way that keeps the darkening even across the square.
-                    if open[0] + open[2] > open[1] + open[3] {
-                        mesh.indices += [first, first + 1, first + 2, first, first + 2, first + 3]
-                    } else {
-                        mesh.indices += [first + 1, first + 2, first + 3, first + 1, first + 3, first]
-                    }
+                    let order: SIMD4<UInt32> = lean > 0 ? SIMD4(0, 1, 2, 3) : SIMD4(1, 2, 3, 0)
+                    mesh.indices.append(first + order[0])
+                    mesh.indices.append(first + order[1])
+                    mesh.indices.append(first + order[2])
+                    mesh.indices.append(first + order[0])
+                    mesh.indices.append(first + order[2])
+                    mesh.indices.append(first + order[3])
                 }
             }
         }
