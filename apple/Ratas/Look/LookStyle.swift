@@ -11,7 +11,8 @@ enum LookFont {
     /// The width of the big numbers: Saira Semi Condensed.
     static let semiCondensed = 87.5
 
-    private static let file: CTFontDescriptor? = {
+    // The descriptor is made once and never changed.
+    nonisolated(unsafe) private static let file: CTFontDescriptor? = {
         guard let url = Bundle.main.url(forResource: "Saira", withExtension: "ttf") else { return nil }
         CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
         let found = CTFontManagerCreateFontDescriptorsFromURL(url as CFURL) as? [CTFontDescriptor]
@@ -19,8 +20,8 @@ enum LookFont {
     }()
 
     // The names of the font's two axes, as the four letters "wght" and "wdth" read as a number.
-    private static let weightAxis = NSNumber(value: 0x7767_6874)
-    private static let widthAxis = NSNumber(value: 0x7764_7468)
+    private static let weightAxis = 0x7767_6874
+    private static let widthAxis = 0x7764_7468
 
     /// Saira at a weight from 100 to 900 and a width from 50 to 125. Without the file it is the system's font.
     static func font(_ size: Double, weight: Double = 600, width: Double = 100) -> Font {
@@ -28,8 +29,8 @@ enum LookFont {
             return .system(size: size, weight: weight >= 700 ? .bold : .semibold)
                 .width(width < 100 ? .condensed : .standard)
         }
-        let weighted = CTFontDescriptorCreateCopyWithVariation(file, weightAxis, CGFloat(weight))
-        let both = CTFontDescriptorCreateCopyWithVariation(weighted, widthAxis, CGFloat(width))
+        let weighted = CTFontDescriptorCreateCopyWithVariation(file, weightAxis as CFNumber, CGFloat(weight))
+        let both = CTFontDescriptorCreateCopyWithVariation(weighted, widthAxis as CFNumber, CGFloat(width))
         return Font(CTFontCreateWithFontDescriptor(both, CGFloat(size), nil))
     }
 }
@@ -63,6 +64,7 @@ struct Stepped: Shape {
     }
 }
 
+@MainActor
 extension Text {
     /// Words and small figures: Saira, on one line, with digits of one width.
     func words(_ size: Double, weight: Double = 600, color: Color = .white) -> some View {
@@ -99,6 +101,8 @@ struct PanelBox<Content: View>: View {
                 bottom: CGFloat(padding.bottom), trailing: CGFloat(padding.sides)))
             .frame(width: width.map { CGFloat($0) }, alignment: .leading)
             .background(fill, in: Stepped())
+            // A figure too long for the panel is cut at its edge and does not lie over the world.
+            .clipShape(Stepped())
     }
 }
 

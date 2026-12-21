@@ -36,12 +36,13 @@ public enum Cue: Equatable, Sendable {
         return .onTarget
     }
 
-    /// The canvas draws *On target* and *Paused*. The other two are not drawn yet.
+    /// The canvas draws *On target* and *Paused*. The other two are not drawn yet, and are one word
+    /// because *Below target* does not fit beside the target on the Apple TV.
     public var text: String {
         switch self {
         case .onTarget: "On target"
-        case .below: "Below target"
-        case .above: "Above target"
+        case .below: "Below"
+        case .above: "Above"
         case .paused: "Paused"
         }
     }

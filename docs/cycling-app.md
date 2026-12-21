@@ -345,10 +345,14 @@ Each step ends in something that can be ridden or looked at.
 - [ ] **The look.** Drawn on the canvas for six screens and written down in [The look](#the-look). The table there is filled in screen by screen.
 - [x] **The look's numbers in `RatasKit`**, tested: the voxel mesher, the panels' colours, corners and sizes, the zones, the cameras, and what each panel of a workout ride says.
 - [x] **The workout ride's panels written**, for the Apple TV and the iPad, behind *Ride screen*, with a demo ride on them. They were written without Xcode: they have not been built, and not been put beside the artboards.
+- [x] **The canvas's world and rider in `RatasKit`**, tested against the canvas's own engine run under Node: the land of the three worlds cube for cube, the mountains, the clouds, the water, the arch, the kerb, the rider's cubes, kits, poses and motion. The numbers the tests hold to are in `fixtures/world.json` and `fixtures/rider.json`.
+- [x] **The world as a renderer is handed it**, tested: each thing as a mesh with a small picture of its colours, already lit and through the tone curve, and the canvas's frame loop as `WorldMotion`. `voxel-still` draws a picture from them on any computer, without a graphics card. Beside the lake artboard it shows the same road, trees, kerb and riders, without what is listed next.
+- [x] **The world drawn behind the panels**, written for RealityKit from those pieces. A first slice: the road is straight, and there are no shadows, no fog, no blur, no rounded edges on the cubes, no shine of the sun off a surface and no sun in the sky. Like the panels, it has not been built. The panels and this view were read through once more against Apple's documentation, and what that found is mended. What only a build can settle is what is left.
 - [ ] Everything else.
 
 ```
 swift test --package-path apple/RatasKit
+swift run --package-path apple/RatasKit -c release voxel-still --theme lake --view tv --pacer --out still.ppm
 xcodebuild -project apple/Ratas.xcodeproj -scheme Ratas -destination 'generic/platform=iOS' \
   -derivedDataPath apple/.build/xcode CODE_SIGNING_ALLOWED=NO build
 xcodebuild -project apple/Ratas.xcodeproj -scheme Ratas -destination 'generic/platform=tvOS' \
@@ -385,7 +389,8 @@ In the app, or with `bun run web` in Chrome on the Mac. With Zwift, MyWhoosh and
 
 Whether it can be drawn. None of this has been tried on a device or checked against the SDKs:
 
-- **Can RealityKit shade a cube the way the canvas does?** The canvas runs on WebGL with its own shader: a colour for each corner of each face, darker where cubes meet, and edges that catch the light. In RealityKit that takes a custom material or a shader graph, on both iPadOS and tvOS.
+- **Can RealityKit shade a cube the way the canvas does?** The canvas runs on WebGL with its own shader: a colour for each corner of each face, darker where cubes meet, and edges that catch the light. In RealityKit that takes a custom material or a shader graph, on both iPadOS and tvOS. The first slice goes round the question. It works the light out itself, once, for every colour a face can have, and hands RealityKit a small picture of them and a material that takes no light. That gives the colours, the darker corners and each cube's own shade. It cannot give shadows, fog, the bend of the road, the edges of the cubes or the shine of the sun off the road, which all need a shader that runs for every corner or every pixel. Without the shine the sunlit road is a little darker than the canvas's, most at dusk.
+- **Light that is worked out once does not turn.** A leg or a spoke carries the light it had standing still. On cubes this small it may never be seen. If it is, the rider needs RealityKit's own light or a shader.
 - **Is there a blur for speed?** The canvas draws the world to a buffer and smears it along the direction of travel, 14 samples a pixel, then draws the riders sharp on top. Whether RealityKit gives a pass after rendering on tvOS is not known. Without one, the streaks, the wider view and the trembling camera carry the speed alone.
 - **Does it hold 60 frames a second** on the iPad mini with soft shadows from a 2048 map, fog and half-metre cubes out to 16 m? The canvas says nothing about this: it runs in a desktop browser, and draws all of its 384 m in every frame: about 0.7 million triangles at the lake and at dusk and 0.8 million on the pass, and what is near a second time for the shadows. If it does not hold, the blur goes first, then the shadows' softness and reach, then the edges of the cubes.
 - **How do cubes meet a street that runs at any angle?** The canvas never has to answer: its road is straight and its bends are a trick. On a real street either the grid lies with the compass and the road's edges are stepped, or the road is a smooth ribbon over land made of cubes.
@@ -414,10 +419,16 @@ Where the canvas and the rest of this document pull apart. Each is settled by ch
 
 What the code had to decide, because a real ride needs it and the canvas does not show it. Each stands until it is drawn:
 
-- **The cue off target.** The canvas only ever says *On target* and *Paused*. The code says *Below target* and *Above target* when the power is outside the frame.
+- **The cue off target.** The canvas only ever says *On target* and *Paused*. The code says *Below* and *Above* when the power is outside the frame. *Below target* does not fit beside the target at the Apple TV's 30 points.
 - **How tall a minute's column is.** The canvas gives heights for its own workout only. The code takes the share of the hardest step's power, raised to one and a half, which gives the canvas's 8 and 3 blocks, and 7 and 3 on the iPad.
 - **A screen that is not the artboard's.** The panels are laid out at the artboard's sizes and scaled as one to fit. That is a stand-in for the iPad mini's own layout.
 - **Leaving a ride.** The Menu button on the Apple TV, and an *End ride* button under the *Paused* notice on the iPad.
+- **A time left of ten minutes or more** is five figures, and on the Apple TV that is wider than the step panel. The code cuts it at the panel's edge. The canvas only shows four.
+- **A rider who is nearly stopped gets no arch.** It is stood by the speed of the moment, and under 20 m ahead it would stand on the rider. It comes once the rider moves.
+- **Leaving on the Apple TV** leans on the screen itself taking focus, since nothing on it does. Whether the Menu button then goes back, or sends the app away, is only known on an Apple TV.
+- **When the arch goes.** It stands where it was put when 20 seconds of a step were left, however the speed changes after that, and is taken away once the next step has begun and it is out of sight behind. The canvas takes it away 1.8 seconds after the step ends.
+- **The kerb in a ride with no steps** takes the colour of the zone the power is in. Near a zone's edge it would flicker, so the ride will have to smooth the power it is coloured by.
+- **The sky below the horizon.** The canvas's sky is a whole ball. Here it is a dome that ends a little under the horizon, where the land and the water cover it.
 
 ## Sources
 

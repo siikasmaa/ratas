@@ -3,7 +3,7 @@
 // both draw from these, so what is tested here is what is shown.
 //
 // What is not in them, and so not drawn yet: shadows, fog, the bend of the road, the rounded edges
-// of the cubes, the pattern on the water and the sun's disc. See "The look" in docs/cycling-app.md.
+// of the cubes, the shine of the sun off a surface, the pattern on the water and the sun's disc. See "The look" in docs/cycling-app.md.
 
 import Foundation
 

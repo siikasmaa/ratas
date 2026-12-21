@@ -55,17 +55,27 @@ public struct WorldMotion: Sendable {
             camera: wanted)
     }
 
-    /// Stands the arch on the road when a step of the workout is nearly over, once for each step,
-    /// and takes it away when the step after has begun and the arch is out of sight.
+    /// Stands the arch on the road when a step of the workout is nearly over, once for each step
+    /// and only when no arch is in sight, and takes it away when the step after has begun and the
+    /// arch is out of sight. While it stands it leads to whatever the ride says comes next.
     public mutating func follow(_ ride: RideState) {
         let step = ride.place?.index
-        if let ahead = ride.archAhead, let step, let next = ride.nextZone, archStep != step {
+        if let ahead = ride.archAhead, let step, let next = ride.nextZone, archStep != step, archZ == nil {
             arch = distance + ahead
             archZone = next
             archStep = step
-        } else if arch != nil, step != archStep, archZ == nil {
-            arch = nil
-            archZone = nil
+        } else if arch != nil {
+            if step == archStep {
+                // The step it ends is still being ridden: a change of intensity changes what it leads to.
+                archZone = ride.nextZone ?? archZone
+            } else if archZ == nil {
+                arch = nil
+                archZone = nil
+                archStep = nil
+            } else {
+                // The next step has begun before the arch is passed: it leads to the zone the ride is now in.
+                archZone = ride.zone
+            }
         }
     }
 

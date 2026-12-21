@@ -75,6 +75,12 @@ struct RideScreen: View {
         .background(Color.ink)
         .ignoresSafeArea()
         .toolbar(.hidden, for: .navigationBar)
+        #if os(tvOS)
+        // Nothing on the screen takes focus, so the screen itself does, for the Menu button to leave by.
+        .focusable()
+        .focusEffectDisabled()
+        .onExitCommand { dismiss() }
+        #endif
         #if os(iOS)
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
@@ -90,6 +96,15 @@ struct RideScreen: View {
                 of: $0, elapsed: state.elapsed, intensity: state.intensity, ftp: state.ftp, most: sizes.profileBlocks)
         } ?? []
         return ZStack {
+            #if os(tvOS)
+            // The label over the pacer, where the artboard has it. It does not follow the pacer yet.
+            Text(verbatim: "Pacer, \(Int(RiderPacer.threshold.ahead)) m ahead").words(26)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 6)
+                .background(Color(LookColor.pacerLabel), in: Stepped(corners: .chip))
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .offset(x: 1000 - CGFloat(sizes.margin.x), y: 312 - CGFloat(sizes.margin.y))
+            #endif
             if demo.statsShown {
                 VStack(spacing: CGFloat(sizes.panelGap)) {
                     PowerPanel(says: says, sizes: sizes)

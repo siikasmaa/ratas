@@ -22,6 +22,8 @@ struct PowerPanel: View {
                     Text(says.power).number(sizes.power)
                     Text("W").words(sizes.powerUnit, color: .quiet)
                 }
+                // The row is as tall as the number's line, whatever the unit beside it would ask for.
+                .frame(height: CGFloat(sizes.power.line ?? sizes.power.size), alignment: .top)
                 PowerGaugeView(lit: says.lit, target: says.target, zone: Color(says.zone.color), sizes: sizes)
                 HStack {
                     if let target = says.target {
@@ -80,6 +82,7 @@ struct SpeedPanel: View {
                     Text(says.speed).number(sizes.speed)
                     Text("km/h").words(sizes.speedUnit, color: .quiet)
                 }
+                .frame(height: CGFloat(sizes.speed.line ?? sizes.speed.size), alignment: .top)
                 if showsGrade, let grade = says.grade {
                     HStack(spacing: CGFloat(sizes.unitGap)) {
                         GradeMark().fill(Color(PowerZone.two.color)).frame(width: 46, height: 26)
@@ -279,12 +282,12 @@ struct TouchControls: View {
     var paused: Bool
     var statsShown: Bool
     var view: String
-    var easier: () -> Void
-    var harder: () -> Void
-    var toggleStats: () -> Void
-    var nextView: () -> Void
-    var skip: () -> Void
-    var pause: () -> Void
+    var easier: @MainActor () -> Void
+    var harder: @MainActor () -> Void
+    var toggleStats: @MainActor () -> Void
+    var nextView: @MainActor () -> Void
+    var skip: @MainActor () -> Void
+    var pause: @MainActor () -> Void
 
     var body: some View {
         HStack(spacing: CGFloat(TouchSizes.buttonGap)) {

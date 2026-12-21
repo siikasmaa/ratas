@@ -7,8 +7,9 @@ import simd
 // and the rider, drawn by RealityKit from the pieces RatasKit hands out and moved by its WorldMotion.
 // See "The look" in docs/cycling-app.md.
 //
-// This is the first slice. The road is straight, and there are no shadows, no fog, no blur and no
-// sun in the sky: the pieces carry their own light and RealityKit adds none. It has not been built.
+// This is the first slice. The road is straight, and there are no shadows, no fog, no blur, no
+// shine of the sun off a surface and no sun in the sky: the pieces carry their own light and
+// RealityKit adds none. It has not been built.
 
 struct RideWorldView: View {
     let ride: RideState
@@ -23,10 +24,13 @@ struct RideWorldView: View {
             content.camera = .virtual
             #endif
             content.add(stage.root)
-            stage.updates = content.subscribe(to: SceneEvents.Update.self) { event in
-                stage.advance(by: event.deltaTime)
+            stage.updates = content.subscribe(to: SceneEvents.Update.self) { [weak stage] event in
+                stage?.advance(by: event.deltaTime)
             }
-            await stage.build(theme: theme, ride: ride, camera: camera)
+            let world = World(theme: theme)
+            stage.begin(world, ride: ride, camera: camera)
+            // The view is shown once this returns, so the land is made after it, and comes in a chunk at a time.
+            Task { await stage.buildLand(world) }
         } update: { _ in
             stage.ride = ride
             stage.wanted = camera
@@ -45,6 +49,7 @@ final class WorldStage {
     var updates: EventSubscription?
 
     private var motion: WorldMotion?
+    private var building = false
     private let pose = RiderPose.seated
     private let eye = PerspectiveCamera()
     private var sky: Entity?
@@ -60,12 +65,11 @@ final class WorldStage {
     private var rider: [RiderPartName: Entity] = [:]
     private var pacer: (whole: Entity, parts: [RiderPartName: Entity])?
 
-    /// Makes the world. What is near is made first, and the land a chunk at a time, away from the screen.
-    func build(theme: WorldTheme, ride: RideState, camera: RideCamera) async {
+    /// Makes what is quick to make: the camera, the sky, the kerb and the riders.
+    func begin(_ world: World, ride: RideState, camera: RideCamera) {
         guard motion == nil else { return }
         self.ride = ride
         wanted = camera
-        let world = World(theme: theme)
         let light = world.look.light
         let motion = WorldMotion(speed: ride.paused ? 0 : ride.speed, camera: camera)
         self.motion = motion
@@ -86,12 +90,28 @@ final class WorldStage {
         #endif
         addKerb(light)
         place(motion, zone: ride.zone)
+    }
 
-        // The nearest chunks first.
+    /// Makes the water, the mountains and the clouds, and then the land, the nearest chunk first.
+    /// The cubes are worked out away from the screen.
+    func buildLand(_ world: World) async {
+        guard let motion, !building else { return }
+        building = true
+
+        let far = await Task.detached { (world.waterPiece(), world.mountainPiece(), world.cloudPiece()) }.value
+        for piece in [far.0, far.1] {
+            if let entity = VoxelModel.entity(piece) { root.addChild(entity) }
+        }
+        if let entity = VoxelModel.entity(far.2) {
+            root.addChild(entity)
+            clouds = entity
+        }
+
         let swatches = world.landSwatches
         let land = try? VoxelModel.material(
             VoxelModel.texture(pixels: swatches.pixels, width: swatches.width, height: swatches.height))
-        let order = (0..<World.chunkCount).sorted { abs(motion.chunkZ($0) + 24) < abs(motion.chunkZ($1) + 24) }
+        // A chunk lies from where it is put to 48 m further on, so its middle is 24 m beyond that.
+        let order = (0..<World.chunkCount).sorted { abs(motion.chunkZ($0) - 24) < abs(motion.chunkZ($1) - 24) }
         for chunk in order {
             let pieces = await Task.detached { world.land(chunk: chunk, swatches: swatches) }.value
             let whole = Entity()
@@ -101,15 +121,6 @@ final class WorldStage {
             whole.position.z = (self.motion ?? motion).chunkZ(chunk)
             root.addChild(whole)
             chunks[chunk] = whole
-        }
-
-        let far = await Task.detached { (world.waterPiece(), world.mountainPiece(), world.cloudPiece()) }.value
-        for piece in [far.0, far.1] {
-            if let entity = VoxelModel.entity(piece) { root.addChild(entity) }
-        }
-        if let entity = VoxelModel.entity(far.2) {
-            root.addChild(entity)
-            clouds = entity
         }
     }
 

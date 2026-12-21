@@ -166,8 +166,26 @@ private func facesOutwards(_ mesh: VoxelMesh) -> Bool {
     #expect(abs(motion.time - 1) < 1e-9)
     #expect(abs(motion.pedalAngle - (RiderMotion.startingPedalAngle + 1.5 * 2 * Double.pi)) < 1e-9)
     #expect(abs(motion.wheelAngle - 10 / 0.345) < 1e-9)
-    #expect(motion.kerbOffset == WorldKerbs.offset(distance: motion.distance))
-    #expect(motion.chunkZ(3) == World.chunkZ(3, distance: motion.distance))
+    // The kerb is moved along by what is left of the distance over 4 m: from 31 m, 10 m on, that is 1 m.
+    var kerb = WorldMotion(speed: 36, camera: .appleTV, start: 31)
+    for _ in 0..<100 { kerb.advance(by: 0.01, speed: 36, cadence: 90, camera: .appleTV) }
+    #expect(abs(kerb.kerbOffset - 1) < 1e-5)
+}
+
+// Numbers worked out apart from the Swift, from the canvas's own shaders written again for Node.
+@Test func theLightIsTheCanvass() {
+    let look = World(theme: .lake).look
+    let light = look.light
+    let up = SIMD3<Float>(0, 1, 0)
+    #expect(furthest(WorldLight.filmic(SIMD3(1, 1, 1)), SIMD3(0.7634, 0.7634, 0.7634)) < 1e-3)
+    #expect(furthest(WorldLight.filmic(SIMD3(1, 0.5, 0.25)), SIMD3(0.7893, 0.5692, 0.3642)) < 1e-3)
+    #expect(furthest(light.lit(VoxelColor(0x4A5563).linear, normal: up), SIMD3(0.06676, 0.09232, 0.12172)) < 1e-4)
+    #expect(furthest(light.lit(SIMD3(1, 1, 1), normal: SIMD3(-1, 0, 0)), SIMD3(0.89576, 0.89163, 0.72617)) < 1e-4)
+    #expect(furthest(light.lit(SIMD3(1, 1, 1), normal: SIMD3(0, -1, 0)), SIMD3(0.07843, 0.13552, 0.05044)) < 1e-4)
+    #expect(furthest(light.shown(light.lit(VoxelColor(0x4A5563).linear, normal: up)), SIMD3(0.2536, 0.3187, 0.3817)) < 1e-3)
+    #expect(furthest(look.skyColor(height: 0), SIMD3(0.33, 0.56493, 0.62659)) < 1e-4)
+    #expect(furthest(look.skyColor(height: 0.1), SIMD3(0.22691, 0.49541, 0.63603)) < 1e-4)
+    #expect(furthest(look.skyColor(height: 0.3), SIMD3(0.03978, 0.25556, 0.51742)) < 1e-4)
 }
 
 @Test func aLongWaitBetweenPicturesIsCutShort() {
@@ -199,6 +217,42 @@ private func facesOutwards(_ mesh: VoxelMesh) -> Bool {
     fast.advance(by: 0, speed: 60, cadence: 110, camera: .appleTV)
     #expect(fast.view.fieldOfView == RideCamera.appleTV.fieldOfView + RideCamera.widening)
     #expect(fast.eye.z == RideCamera.appleTV.back - RideCamera.closing)
+
+    // At speed the camera trembles by up to 1.2 cm, sideways and up and down.
+    fast.advance(by: 0.05, speed: 60, cadence: 110, camera: .appleTV)
+    #expect(abs((fast.eye.x - fast.view.position.x) - Float(sin(0.05 * 23) * 0.012)) < 1e-6)
+    #expect(abs((fast.eye.y - fast.view.position.y) - Float(sin(0.05 * 31) * 0.012)) < 1e-6)
+    #expect(fast.eye.z == fast.view.position.z)
+}
+
+@Test func anArchLeadsToWhatTheRideSaysComesNext() {
+    var ride = DemoRide(elapsed: 2086)
+    var motion = WorldMotion(speed: ride.state.speed, camera: .appleTV)
+    motion.follow(ride.state)
+    #expect(motion.archZone == .one)
+    // Pressed harder until the recovery to come is in another zone.
+    for _ in 0..<6 { ride.changeIntensity(up: true) }
+    motion.follow(ride.state)
+    #expect(motion.archZone == ride.state.nextZone)
+    // Skipped into the next step with the arch still ahead: it leads to the zone the ride is in.
+    ride.skip()
+    motion.follow(ride.state)
+    #expect(motion.arch != nil)
+    #expect(motion.archZone == ride.state.zone)
+}
+
+@Test func aRiderWhoIsNearlyStoppedGetsNoArchYet() {
+    var state = DemoRide(elapsed: 2086).state
+    #expect(state.archAhead != nil)
+    state.speed = 3
+    #expect(state.archAhead == nil)
+    var motion = WorldMotion(speed: 3, camera: .appleTV)
+    motion.follow(state)
+    #expect(motion.arch == nil)
+    // Riding again, with time still left, it is stood.
+    state.speed = 36
+    motion.follow(state)
+    #expect(motion.arch != nil)
 }
 
 @Test func theArchStandsOnceForAStepAndTheKerbBeyondItShowsTheZoneToCome() {

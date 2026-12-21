@@ -18,7 +18,8 @@ enum VoxelModelError: Error {
 
 @MainActor
 enum VoxelModel {
-    /// A picture of colours as a texture. It has no smaller copies, so that colours never mix at a distance.
+    /// A picture of colours as a texture. It is not compressed and has no smaller copies, so that
+    /// neighbouring colours never mix.
     ///
     /// - Parameter pixels: Red, green, blue and a byte that is not read, in sRGB, the top row first.
     static func texture(pixels: [UInt8], width: Int, height: Int) throws -> TextureResource {
@@ -29,7 +30,7 @@ enum VoxelModel {
                   space: space, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
                   provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
         else { throw VoxelModelError.picture }
-        return try TextureResource(image: image, options: .init(semantic: .color, mipmapsMode: .none))
+        return try TextureResource(image: image, options: .init(semantic: .color, compression: .none, mipmapsMode: .none))
     }
 
     /// A material that shows a picture as it is: the light is already in it.

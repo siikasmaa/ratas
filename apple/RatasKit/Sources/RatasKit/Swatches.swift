@@ -43,7 +43,8 @@ public struct WorldLight: Sendable {
         max(0, a.x * b.x + a.y * b.y + a.z * b.z)
     }
 
-    /// The light a face gives back, by where it looks. There are no shadows in this.
+    /// The light a face gives back, by where it looks. There are no shadows in this, and no shine:
+    /// the canvas's surfaces also give a little of the sun back like a mirror, by where the camera is.
     ///
     /// - Parameters:
     ///   - color: The face's colour in linear light.

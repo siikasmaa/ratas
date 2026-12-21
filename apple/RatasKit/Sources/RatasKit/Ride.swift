@@ -75,10 +75,14 @@ public struct RideState: Equatable, Sendable {
     /// How long before a step ends its arch stands on the road. The iPad artboard's 20 seconds.
     public static let archLead = 20
 
+    /// The nearest an arch is stood, in metres. A rider who is stopped or nearly so gets none yet.
+    public static let archNearest = 20.0
+
     /// How far ahead the arch to the next step stands, in metres, once the step is nearly over.
     public var archAhead: Double? {
         guard !paused, let place, nextZone != nil, place.left <= RideState.archLead, place.left > 0 else { return nil }
-        return Double(place.left) * speed / 3.6
+        let ahead = Double(place.left) * speed / 3.6
+        return ahead >= RideState.archNearest ? ahead : nil
     }
 }
 
