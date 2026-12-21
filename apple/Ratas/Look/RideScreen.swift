@@ -7,8 +7,8 @@ import SwiftUI
 // See "The look" in docs/cycling-app.md.
 //
 // There is no ride yet, so a demo ride feeds the screen. What is not drawn on the canvas and is
-// stood in for here: how the layout fits a screen that is not the artboard's (it is scaled), and
-// a way to leave (the Menu button on the Apple TV, and a button under the Paused notice on the iPad).
+// stood in for here: how the layout fits a screen that is not the artboard's (RideStage scales it),
+// and a way to leave (the Menu button on the Apple TV, and a button under the Paused notice on the iPad).
 
 /// The demo ride and what the buttons have set, for the screen to read.
 @MainActor
@@ -60,31 +60,11 @@ struct RideScreen: View {
     #endif
 
     var body: some View {
-        GeometryReader { geometry in
-            // The panels are laid out at the artboard's sizes and scaled to the screen as one.
-            let fit = min(geometry.size.width / CGFloat(sizes.artboard.x), geometry.size.height / CGFloat(sizes.artboard.y))
-            let scale = max(fit, 0.01)
-            ZStack {
-                RideWorldView(ride: demo.ride.state, camera: demo.camera)
-                panels
-                    .frame(width: geometry.size.width / scale, height: geometry.size.height / scale)
-                    .scaleEffect(scale)
-                    .frame(width: geometry.size.width, height: geometry.size.height)
-            }
+        RideStage(
+            artboard: sizes.artboard, ride: WorldRide(demo.ride.state), camera: demo.camera, pacer: isTV
+        ) {
+            panels
         }
-        .background(Color.ink)
-        .ignoresSafeArea()
-        .toolbar(.hidden, for: .navigationBar)
-        #if os(tvOS)
-        // Nothing on the screen takes focus, so the screen itself does, for the Menu button to leave by.
-        .focusable()
-        .focusEffectDisabled()
-        .onExitCommand { dismiss() }
-        #endif
-        #if os(iOS)
-        .statusBarHidden()
-        .persistentSystemOverlays(.hidden)
-        #endif
         .task { await demo.run() }
     }
 

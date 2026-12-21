@@ -12,9 +12,14 @@ import simd
 // RealityKit adds none. It has not been built.
 
 struct RideWorldView: View {
-    let ride: RideState
+    let ride: WorldRide
     let camera: RideCamera
     var theme = WorldTheme.lake
+    var pose = RiderPose.seated
+    /// How far along the loop of the world the ride begins.
+    var start = World.rideStart
+    /// Whether the threshold artboard's pacer rides ahead on the left.
+    var pacer = false
 
     @State private var stage = WorldStage()
 
@@ -28,7 +33,7 @@ struct RideWorldView: View {
                 stage?.advance(by: event.deltaTime)
             }
             let world = World(theme: theme)
-            stage.begin(world, ride: ride, camera: camera)
+            stage.begin(world, ride: ride, camera: camera, pose: pose, start: start, pacer: pacer)
             // The view is shown once this returns, so the land is made after it, and comes in a chunk at a time.
             Task { await stage.buildLand(world) }
         } update: { _ in
@@ -43,14 +48,14 @@ struct RideWorldView: View {
 final class WorldStage {
     let root = Entity()
     /// The ride as it is now, and the view the camera is to glide to.
-    var ride: RideState?
+    var ride: WorldRide?
     var wanted = RideCamera.appleTV
     /// Kept so that the pictures keep coming.
     var updates: EventSubscription?
 
     private var motion: WorldMotion?
     private var building = false
-    private let pose = RiderPose.seated
+    private var pose = RiderPose.seated
     private let eye = PerspectiveCamera()
     private var sky: Entity?
     private var clouds: Entity?
@@ -66,12 +71,13 @@ final class WorldStage {
     private var pacer: (whole: Entity, parts: [RiderPartName: Entity])?
 
     /// Makes what is quick to make: the camera, the sky, the kerb and the riders.
-    func begin(_ world: World, ride: RideState, camera: RideCamera) {
+    func begin(_ world: World, ride: WorldRide, camera: RideCamera, pose: RiderPose, start: Double, pacer rides: Bool) {
         guard motion == nil else { return }
         self.ride = ride
+        self.pose = pose
         wanted = camera
         let light = world.look.light
-        let motion = WorldMotion(speed: ride.paused ? 0 : ride.speed, camera: camera)
+        let motion = WorldMotion(speed: ride.speed, camera: camera, start: start)
         self.motion = motion
 
         eye.camera.near = 0.3
@@ -81,13 +87,12 @@ final class WorldStage {
 
         addSky(world.look)
         rider = addRider(RiderModel(kit: .rider, pose: pose), light: light, to: root)
-        #if os(tvOS)
-        // The Apple TV's threshold artboard has a pacer ahead on the left.
-        let whole = Entity()
-        root.addChild(whole)
-        let model = RiderModel(kit: RiderPacer.threshold.kit, pose: RiderPacer.pose(beside: pose))
-        pacer = (whole, addRider(model, light: light, to: whole))
-        #endif
+        if rides {
+            let whole = Entity()
+            root.addChild(whole)
+            let model = RiderModel(kit: RiderPacer.threshold.kit, pose: RiderPacer.pose(beside: pose))
+            pacer = (whole, addRider(model, light: light, to: whole))
+        }
         addKerb(light)
         place(motion, zone: ride.zone)
     }

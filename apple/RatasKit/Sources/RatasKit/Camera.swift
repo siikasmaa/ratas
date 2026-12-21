@@ -35,6 +35,11 @@ public struct RideCamera: Equatable, Sendable {
     /// The Apple TV's threshold artboard.
     public static let appleTV = RideCamera(
         "Apple TV", right: 1.2, up: 2.15, back: 4.9, lookLeft: 1.35, lookUp: 0.3, lookAhead: 6, fieldOfView: 48)
+    /// The Apple TV's sprint and climb artboards: the same camera, aimed a little higher and a little lower.
+    public static let sprint = RideCamera(
+        "Sprint", right: 1.2, up: 2.15, back: 4.9, lookLeft: 1.35, lookUp: 0.35, lookAhead: 6, fieldOfView: 48)
+    public static let climb = RideCamera(
+        "Climb", right: 1.2, up: 2.15, back: 4.9, lookLeft: 1.35, lookUp: -0.15, lookAhead: 6, fieldOfView: 48)
     /// The iPad's three views, in the order the button goes through them. It starts in the first.
     public static let close = RideCamera(
         "Close view", right: 1.2, up: 2.15, back: 5.6, lookLeft: 1.35, lookUp: 0.2, lookAhead: 6, fieldOfView: 50)

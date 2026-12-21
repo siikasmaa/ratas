@@ -4,6 +4,40 @@
 
 import Foundation
 
+/// What the world needs to know of a ride, whatever kind of ride it is.
+public struct WorldRide: Equatable, Sendable {
+    /// In km/h and in turns of the pedals a minute. Both are 0 in a ride that is paused.
+    public var speed: Double
+    public var cadence: Double
+    /// The zone the kerb is coloured by.
+    public var zone: PowerZone
+    /// The zone the next arch leads to, when there is a step after this one.
+    public var nextZone: PowerZone?
+    /// How far ahead the arch to the next step should stand, in metres, once this step is nearly over.
+    public var archAhead: Double?
+    /// Which step of the ride this is. An arch is stood once for each.
+    public var step: Int?
+
+    public init(
+        speed: Double, cadence: Double, zone: PowerZone, nextZone: PowerZone? = nil, archAhead: Double? = nil,
+        step: Int? = nil
+    ) {
+        self.speed = speed
+        self.cadence = cadence
+        self.zone = zone
+        self.nextZone = nextZone
+        self.archAhead = archAhead
+        self.step = step
+    }
+
+    /// A workout ride, or a ride with no steps.
+    public init(_ ride: RideState) {
+        self.init(
+            speed: ride.paused ? 0 : ride.speed, cadence: ride.paused ? 0 : Double(ride.cadence), zone: ride.zone,
+            nextZone: ride.nextZone, archAhead: ride.archAhead, step: ride.place?.index)
+    }
+}
+
 public struct WorldMotion: Sendable {
     /// The longest step taken at once, in seconds. A longer wait between pictures is cut to this.
     public static let longestStep = 0.05
@@ -48,18 +82,24 @@ public struct WorldMotion: Sendable {
     }
 
     /// Moves everything on by a ride. A paused ride slows to a stop.
-    public mutating func advance(by seconds: Double, ride: RideState, camera wanted: RideCamera) {
+    public mutating func advance(by seconds: Double, ride: WorldRide, camera wanted: RideCamera) {
         follow(ride)
-        advance(
-            by: seconds, speed: ride.paused ? 0 : ride.speed, cadence: ride.paused ? 0 : Double(ride.cadence),
-            camera: wanted)
+        advance(by: seconds, speed: ride.speed, cadence: ride.cadence, camera: wanted)
+    }
+
+    public mutating func advance(by seconds: Double, ride: RideState, camera wanted: RideCamera) {
+        advance(by: seconds, ride: WorldRide(ride), camera: wanted)
+    }
+
+    public mutating func follow(_ ride: RideState) {
+        follow(WorldRide(ride))
     }
 
     /// Stands the arch on the road when a step of the workout is nearly over, once for each step
     /// and only when no arch is in sight, and takes it away when the step after has begun and the
     /// arch is out of sight. While it stands it leads to whatever the ride says comes next.
-    public mutating func follow(_ ride: RideState) {
-        let step = ride.place?.index
+    public mutating func follow(_ ride: WorldRide) {
+        let step = ride.step
         if let ahead = ride.archAhead, let step, let next = ride.nextZone, archStep != step, archZ == nil {
             arch = distance + ahead
             archZone = next

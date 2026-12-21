@@ -47,8 +47,10 @@ struct ContentView: View {
                 }
                 Section {
                     NavigationLink("Ride screen") { RideScreen() }
+                    NavigationLink("Sprint screen") { SprintScreen() }
+                    NavigationLink("Climb screen") { ClimbScreen() }
                 } footer: {
-                    Text("The ride as it is drawn, with a demo ride on it. It does not use the trainer.")
+                    Text("The rides as they are drawn, with a demo ride on each. They do not use the trainer.")
                 }
                 Section {
                     NavigationLink("Trainer bench") { TrainerSpikeView() }
