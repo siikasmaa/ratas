@@ -65,11 +65,32 @@ public struct VoxelMesh: Sendable {
     public var slots: [UInt8] = []
     /// How open the corner is, from 0, in a corner between two cubes, to 3, in the open.
     public var occlusion: [UInt8] = []
+    /// The cube's own shade, near 1.
+    public var shades: [Float] = []
     public var indices: [UInt32] = []
 
     public init() {}
 
     public var faces: Int { indices.count / 6 }
+
+    /// Adds another mesh's faces to this one.
+    public mutating func append(_ other: VoxelMesh) {
+        let first = UInt32(positions.count)
+        positions += other.positions
+        normals += other.normals
+        colors += other.colors
+        slots += other.slots
+        occlusion += other.occlusion
+        shades += other.shades
+        indices += other.indices.map { $0 + first }
+    }
+
+    /// The mesh somewhere else.
+    public func moved(by offset: SIMD3<Float>) -> VoxelMesh {
+        var mesh = self
+        mesh.positions = positions.map { $0 + offset }
+        return mesh
+    }
 }
 
 /// How much of the light a corner keeps, by how open it is.
@@ -160,6 +181,7 @@ public func voxelMesh(
                         mesh.colors.append(SIMD3(min(1, lit.x), min(1, lit.y), min(1, lit.z)))
                         mesh.slots.append(cell)
                         mesh.occlusion.append(UInt8(level))
+                        mesh.shades.append(shade)
                     }
                     // The diagonal goes the way that keeps the darkening even across the square.
                     let order: SIMD4<UInt32> = lean > 0 ? SIMD4(0, 1, 2, 3) : SIMD4(1, 2, 3, 0)
@@ -172,6 +194,35 @@ public func voxelMesh(
                 }
             }
         }
+    }
+    return mesh
+}
+
+/// A plain box as a mesh of six faces, for what the canvas draws as a block and not as cubes.
+/// Every corner is in the open and the shade is 1.
+///
+/// - Parameters:
+///   - slot: The box's place in a palette.
+///   - color: Its colour in linear light.
+public func voxelBox(size: SIMD3<Float>, centre: SIMD3<Float>, slot: UInt8 = 1, color: SIMD3<Float>) -> VoxelMesh {
+    var mesh = VoxelMesh()
+    let half = size / 2
+    for face in faces {
+        let first = UInt32(mesh.positions.count)
+        let n = SIMD3<Float>(Float(face.n.x), Float(face.n.y), Float(face.n.z))
+        let u = SIMD3<Float>(Float(face.u.x), Float(face.u.y), Float(face.u.z))
+        let v = SIMD3<Float>(Float(face.v.x), Float(face.v.y), Float(face.v.z))
+        for turn in 0..<4 {
+            let p: Float = turn == 1 || turn == 2 ? 1 : -1
+            let q: Float = turn >= 2 ? 1 : -1
+            mesh.positions.append(centre + (n + u * p + v * q) * half)
+            mesh.normals.append(n)
+            mesh.colors.append(color)
+            mesh.slots.append(slot)
+            mesh.occlusion.append(3)
+            mesh.shades.append(1)
+        }
+        mesh.indices += [first, first + 1, first + 2, first, first + 2, first + 3]
     }
     return mesh
 }

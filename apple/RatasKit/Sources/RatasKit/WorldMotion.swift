@@ -1,0 +1,135 @@
+// The world in motion: how far the rider has come, where the legs and wheels are, where the camera
+// is and where the arch stands, from one picture to the next. It is the canvas's own frame loop,
+// kept apart from any renderer. See "How the world looks" in docs/cycling-app.md.
+
+import Foundation
+
+public struct WorldMotion: Sendable {
+    /// The longest step taken at once, in seconds. A longer wait between pictures is cut to this.
+    public static let longestStep = 0.05
+
+    /// Seconds of motion so far.
+    public private(set) var time = 0.0
+    /// The speed that is drawn, in km/h, which follows the speed that is ridden.
+    public private(set) var speed: Double
+    /// How far along the loop of the world the rider is, in metres.
+    public private(set) var distance: Double
+    public private(set) var pedalAngle = RiderMotion.startingPedalAngle
+    public private(set) var wheelAngle = RiderMotion.startingWheelAngle
+    /// The camera, on its way to the view that was last asked for.
+    public private(set) var camera: RideCamera
+    /// Where along the loop the arch stands, and the zone it leads to.
+    public private(set) var arch: Double?
+    public private(set) var archZone: PowerZone?
+    /// The step of the workout the arch ends.
+    private var archStep: Int?
+
+    public init(speed: Double = 0, camera: RideCamera, start: Double = World.rideStart) {
+        self.speed = speed
+        self.camera = camera
+        distance = start
+    }
+
+    /// Moves everything on.
+    ///
+    /// - Parameters:
+    ///   - seconds: Since the last picture.
+    ///   - ridden: The speed in km/h.
+    ///   - cadence: In turns of the pedals a minute.
+    ///   - wanted: The view the camera is to glide to.
+    public mutating func advance(by seconds: Double, speed ridden: Double, cadence: Double, camera wanted: RideCamera) {
+        let seconds = min(WorldMotion.longestStep, max(0, seconds))
+        speed = RiderMotion.drawnSpeed(speed, towards: ridden, after: seconds)
+        distance += speed / 3.6 * seconds
+        time += seconds
+        pedalAngle += RiderMotion.pedalRate(cadence: cadence, speed: speed) * seconds
+        wheelAngle += RiderMotion.wheelRate(speed: speed) * seconds
+        camera = camera.towards(wanted, by: seconds > 0 ? Float(min(1, seconds * 3)) : 1)
+    }
+
+    /// Moves everything on by a ride. A paused ride slows to a stop.
+    public mutating func advance(by seconds: Double, ride: RideState, camera wanted: RideCamera) {
+        follow(ride)
+        advance(
+            by: seconds, speed: ride.paused ? 0 : ride.speed, cadence: ride.paused ? 0 : Double(ride.cadence),
+            camera: wanted)
+    }
+
+    /// Stands the arch on the road when a step of the workout is nearly over, once for each step,
+    /// and takes it away when the step after has begun and the arch is out of sight.
+    public mutating func follow(_ ride: RideState) {
+        let step = ride.place?.index
+        if let ahead = ride.archAhead, let step, let next = ride.nextZone, archStep != step {
+            arch = distance + ahead
+            archZone = next
+            archStep = step
+        } else if arch != nil, step != archStep, archZ == nil {
+            arch = nil
+            archZone = nil
+        }
+    }
+
+    // MARK: Where things are
+
+    /// Where along z a chunk of the land goes.
+    public func chunkZ(_ chunk: Int) -> Float {
+        World.chunkZ(chunk, distance: distance)
+    }
+
+    /// How far along z the whole kerb is moved.
+    public var kerbOffset: Float {
+        WorldKerbs.offset(distance: distance)
+    }
+
+    /// Where along z the arch stands, whether or not it is in sight.
+    public var archPlace: Float? {
+        arch.map { WorldArch.z(at: $0, distance: distance) }
+    }
+
+    /// Where along z the arch is drawn, when it is in sight.
+    public var archZ: Float? {
+        archPlace.flatMap { WorldArch.isSeen(z: $0) ? $0 : nil }
+    }
+
+    /// Where along z a pair of the kerb's zone blocks is, and whether it already shows the zone to come.
+    public func zonePair(_ pair: Int) -> (z: Float, next: Bool) {
+        let z = WorldKerbs.zonePairZ(pair) + kerbOffset
+        return (z, WorldKerbs.showsNextZone(z: z, arch: archPlace))
+    }
+
+    /// How far sideways the clouds have drifted.
+    public var cloudDrift: Float {
+        World.cloudDrift(time: time)
+    }
+
+    /// Where every part of the rider is.
+    public func rider(_ pose: RiderPose) -> [RiderPartName: RiderPlacement] {
+        RiderMotion.placements(pose: pose, pedalAngle: pedalAngle, wheelAngle: wheelAngle)
+    }
+
+    /// Where a pacer is on the road, and where every part of it is. The first pacer is number 1.
+    public func pacer(_ pacer: RiderPacer, number: Int, beside pose: RiderPose) -> (position: SIMD3<Float>, parts: [RiderPartName: RiderPlacement]) {
+        let parts = RiderMotion.placements(
+            pose: RiderPacer.pose(beside: pose), pedalAngle: RiderPacer.pedalAngle(beside: pedalAngle, number: number),
+            wheelAngle: wheelAngle, sway: RiderPacer.sway(beside: pose))
+        return (pacer.position(time: time, number: number), parts)
+    }
+
+    // MARK: The camera
+
+    /// The camera as speed has it: the view wider and the camera nearer.
+    public var view: RideCamera {
+        camera.at(speed: speed)
+    }
+
+    /// Where the camera is, with the shake of speed in it.
+    public var eye: SIMD3<Float> {
+        let shake = Double(RideCamera.rush(speed: speed)) * 0.012
+        return view.position + SIMD3(Float(sin(time * 23) * shake), Float(sin(time * 31) * shake), 0)
+    }
+
+    /// The point the camera looks at.
+    public var target: SIMD3<Float> {
+        view.target
+    }
+}

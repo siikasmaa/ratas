@@ -7,6 +7,8 @@ let package = Package(
     products: [.library(name: "RatasKit", targets: ["RatasKit"])],
     targets: [
         .target(name: "RatasKit"),
+        // Draws a picture of a world without a graphics card, to look at what the package builds.
+        .executableTarget(name: "voxel-still", dependencies: ["RatasKit"]),
         .testTarget(name: "RatasKitTests", dependencies: ["RatasKit"]),
     ]
 )
